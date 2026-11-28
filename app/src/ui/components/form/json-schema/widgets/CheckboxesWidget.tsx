@@ -36,29 +36,29 @@ function CheckboxesWidget<
 
    const handleBlur = useCallback(
       ({ target }: FocusEvent<HTMLInputElement>) =>
-         onBlur(id, enumOptionsValueForIndex<S>(target?.value, enumOptions, emptyValue)),
+         onBlur(id, enumOptionsValueForIndex(target?.value, enumOptions, emptyValue)),
       [onBlur, id],
    );
 
    const handleFocus = useCallback(
       ({ target }: FocusEvent<HTMLInputElement>) =>
-         onFocus(id, enumOptionsValueForIndex<S>(target?.value, enumOptions, emptyValue)),
+         onFocus(id, enumOptionsValueForIndex(target?.value, enumOptions, emptyValue)),
       [onFocus, id],
    );
    return (
       <div className="checkboxes" id={id}>
          {Array.isArray(enumOptions) &&
             enumOptions.map((option, index) => {
-               const checked = enumOptionsIsSelected<S>(option.value, checkboxesValues);
+               const checked = enumOptionsIsSelected(option.value, checkboxesValues);
                const itemDisabled =
                   Array.isArray(enumDisabled) && enumDisabled.indexOf(option.value) !== -1;
                const disabledCls = disabled || itemDisabled || readonly ? "disabled" : "";
 
                const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
                   if (event.target.checked) {
-                     onChange(enumOptionsSelectValue<S>(index, checkboxesValues, enumOptions));
+                     onChange(enumOptionsSelectValue(index, checkboxesValues, enumOptions));
                   } else {
-                     onChange(enumOptionsDeselectValue<S>(index, checkboxesValues, enumOptions));
+                     onChange(enumOptionsDeselectValue(index, checkboxesValues, enumOptions));
                   }
                };
 
@@ -76,7 +76,7 @@ function CheckboxesWidget<
                         onChange={handleChange}
                         onBlur={handleBlur}
                         onFocus={handleFocus}
-                        aria-describedby={ariaDescribedByIds<T>(id)}
+                        aria-describedby={ariaDescribedByIds(id)}
                      />
                      <span>{option.label}</span>
                   </span>

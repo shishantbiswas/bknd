@@ -15,7 +15,8 @@ export default function ToolsMcp() {
    useBrowserTitle(["MCP UI"]);
 
    const { config } = useBknd();
-   const openSidebar = appShellStore((store) => store.toggleSidebar("default"));
+   const toggleSidebar = appShellStore((store) => store.toggleSidebar);
+   const openSidebar = () => toggleSidebar("default");
    const mcpPath = config.server.mcp.path;
 
    if (!config.server.mcp.enabled) {

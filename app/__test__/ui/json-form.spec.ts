@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { Draft2019 } from "json-schema-library";
+import { compileSchema } from "json-schema-library";
 import type { JSONSchema } from "json-schema-to-ts";
 import * as utils from "../../src/ui/components/form/json-schema-form/utils";
 import type { IsTypeType } from "../../src/ui/components/form/json-schema-form/utils";
@@ -102,7 +102,7 @@ describe("json form", () => {
       ] satisfies [string, Exclude<JSONSchema, boolean>, boolean][];
 
       for (const [pointer, schema, output] of examples) {
-         expect(utils.isRequired(new Draft2019(schema), pointer, schema), `${pointer} `).toBe(
+         expect(utils.isRequired(compileSchema(schema) as any, pointer, schema), `${pointer} `).toBe(
             output,
          );
       }

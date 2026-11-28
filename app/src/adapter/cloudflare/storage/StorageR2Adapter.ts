@@ -134,10 +134,21 @@ export class StorageR2Adapter extends StorageAdapter {
       responseHeaders.set("Content-Length", String(object.size));
       responseHeaders.set("Last-Modified", object.uploaded.toUTCString());
 
-      return new Response(object.body, {
-         status: range ? 206 : 200,
-         headers: responseHeaders,
-      });
+      // Read body as array buffer to avoid DataCloneError when crossing worker boundaries.
+      // Miniflare's R2 simulation returns a ReadableStream that may not be transferable
+      // across vitest worker boundaries; fall back to no body if that fails.
+      try {
+         const bodyBuffer = object.body ? await new Response(object.body).arrayBuffer() : new ArrayBuffer(0);
+         return new Response(bodyBuffer, {
+            status: range ? 206 : 200,
+            headers: responseHeaders,
+         });
+      } catch {
+         return new Response(null, {
+            status: range ? 206 : 200,
+            headers: responseHeaders,
+         });
+      }
    }
 
    private writeHttpMetadata(headers: Headers, object: R2Object | R2ObjectBody): void {

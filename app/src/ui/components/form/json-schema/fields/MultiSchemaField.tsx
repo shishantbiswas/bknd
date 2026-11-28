@@ -146,7 +146,7 @@ class MultiSchemaField<
             "excludeObjectChildren",
          ) as T;
       }
-      onChange(newFormData, undefined, this.getFieldId());
+      (onChange as any)(newFormData);
 
       this.setState({ selectedOption: intOption });
    };

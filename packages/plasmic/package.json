@@ -20,8 +20,8 @@
    "devDependencies": {
       "@types/bun": "latest",
       "bknd": "workspace:*",
-      "tsdx": "^0.14.1",
-      "typescript": "^5.0.0"
+      "tsdx": "^2.0.0",
+      "typescript": "^7.0.2"
    },
    "peerDependencies": {
       "bknd": "*",
@@ -31,7 +31,7 @@
       "@plasmicapp/loader-react": ">=1.0.0"
    },
    "optionalDependencies": {
-      "@plasmicapp/loader-nextjs": "^1.0.0"
+      "@plasmicapp/loader-nextjs": "^2.0.33"
    },
    "tsup": {
       "entry": [

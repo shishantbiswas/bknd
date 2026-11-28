@@ -98,7 +98,10 @@ describe("MediaApi", () => {
       expect(isReadableStream(res.body)).toBe(true);
       expect(isReadableStream(res.res.body)).toBe(true);
 
-      const blob = (await res.res.blob()) as File;
+      const arrayBuffer = await res.res.arrayBuffer();
+      const blob = new File([arrayBuffer], name, {
+         type: res.res.headers.get("Content-Type") || undefined,
+      });
       expect(isFile(blob)).toBe(true);
       expect(blob.size).toBeGreaterThan(0);
       expect(blob.type).toBe("image/png");
@@ -114,7 +117,10 @@ describe("MediaApi", () => {
       const stream = await api.getFileStream(name);
       expect(isReadableStream(stream)).toBe(true);
 
-      const blob = (await res.res.blob()) as File;
+      const arrayBuffer = await res.res.arrayBuffer();
+      const blob = new File([arrayBuffer], name, {
+         type: res.res.headers.get("Content-Type") || undefined,
+      });
       expect(isFile(blob)).toBe(true);
       expect(blob.size).toBeGreaterThan(0);
       expect(blob.type).toBe("image/png");

@@ -17,7 +17,8 @@ import { useParams } from "wouter";
 
 export function Sidebar() {
    const client = useMcpClient();
-   const closeSidebar = appShellStore((store) => store.closeSidebar("default"));
+   const closeSidebarFn = appShellStore((store) => store.closeSidebar);
+   const closeSidebar = () => closeSidebarFn("default");
    const tools = useMcpStore((state) => state.tools);
    const setTools = useMcpStore((state) => state.setTools);
    const [loading, setLoading] = useState(false);

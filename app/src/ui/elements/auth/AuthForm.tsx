@@ -2,7 +2,7 @@ import type { AppAuthOAuthStrategy, AppAuthSchema } from "auth/auth-schema";
 import clsx from "clsx";
 import { NativeForm } from "ui/components/form/native-form/NativeForm";
 import { transformObject } from "bknd/utils";
-import { useEffect, useState, type ComponentPropsWithoutRef, type FormEvent } from "react";
+import { useEffect, useState, type ComponentPropsWithoutRef } from "react";
 import { Button } from "ui/components/buttons/Button";
 import { Group, Input, Password, Label } from "ui/components/form/Formy/components";
 import { SocialLink } from "./SocialLink";
@@ -45,7 +45,7 @@ export function AuthForm({
 
    async function onSubmit(
       data: any,
-      ctx: { event: FormEvent<HTMLFormElement>; form: HTMLFormElement },
+      ctx: { event: any; form: HTMLFormElement },
    ) {
       if ($auth?.local) {
          ctx.event.preventDefault();

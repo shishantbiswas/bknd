@@ -1,5 +1,5 @@
 import { autoFormatString, omitKeys } from "bknd/utils";
-import { type Draft, Draft2019, type JsonSchema } from "json-schema-library";
+import { type Draft, draft2019, type JsonSchema, compileSchema } from "json-schema-library";
 import type { JSONSchema } from "json-schema-to-ts";
 import type { JSONSchemaType } from "json-schema-to-ts/lib/types/definitions/jsonSchema";
 
@@ -61,14 +61,15 @@ export function getParentPointer(pointer: string) {
    return pointer.substring(0, pointer.lastIndexOf("/"));
 }
 
-export function isRequired(lib: Draft, pointer: string, schema: JsonSchema, data?: any) {
+export function isRequired(lib: any, pointer: string, schema: JsonSchema, data?: any) {
    try {
       if (pointer === "#/" || !schema) {
          return false;
       }
 
       try {
-         const childSchema = lib.getSchema({ pointer, data, schema });
+         const result = lib.getNode(pointer, data);
+         const childSchema = result.node?.schema;
          if (typeof childSchema === "object" && "const" in childSchema) {
             return true;
          }
@@ -77,7 +78,8 @@ export function isRequired(lib: Draft, pointer: string, schema: JsonSchema, data
       }
 
       const parentPointer = getParentPointer(pointer);
-      const parentSchema = lib.getSchema({ pointer: parentPointer, data });
+      const result = lib.getNode(parentPointer, data);
+      const parentSchema = result.node?.schema;
       const l = pointer.split("/").pop();
       const required = parentSchema?.required?.includes(l);
 
@@ -120,9 +122,21 @@ export function getMultiSchemaMatched(
    const multiSchema = getMultiSchema(schema);
    //console.log("getMultiSchemaMatched", schema, data, multiSchema);
    if (!multiSchema) return [-1, [], undefined];
+   // When no data is selected yet, show all schema options
+   if (data === undefined || data === null) {
+      return [-1, multiSchema, undefined];
+   }
+   // First, try to match by type (e.g., "s3", "cloudinary", "local")
+   const dataType = data?.type;
+   const typeMatchIndex = multiSchema.findIndex((subschema) => {
+      return subschema.properties?.type?.const === dataType;
+   });
+   if (typeMatchIndex !== -1) {
+      return [typeMatchIndex, multiSchema, multiSchema[typeMatchIndex]];
+   }
    const index = multiSchema.findIndex((subschema) => {
-      const lib = new Draft2019(subschema as any);
-      return lib.validate(data, subschema).length === 0;
+      const lib = compileSchema(subschema as any) as any;
+      return lib.validate(data).errors.length === 0;
    });
    if (index === -1) return [-1, multiSchema, undefined];
 

@@ -35,13 +35,13 @@ function RadioWidget<
 
    const handleBlur = useCallback(
       ({ target: { value } }: FocusEvent<HTMLInputElement>) =>
-         onBlur(id, enumOptionsValueForIndex<S>(value, enumOptions, emptyValue)),
+         onBlur(id, enumOptionsValueForIndex(value, enumOptions, emptyValue)),
       [onBlur, id],
    );
 
    const handleFocus = useCallback(
       ({ target: { value } }: FocusEvent<HTMLInputElement>) =>
-         onFocus(id, enumOptionsValueForIndex<S>(value, enumOptions, emptyValue)),
+         onFocus(id, enumOptionsValueForIndex(value, enumOptions, emptyValue)),
       [onFocus, id],
    );
 
@@ -49,7 +49,7 @@ function RadioWidget<
       <div className="field-radio-group" id={id}>
          {Array.isArray(enumOptions) &&
             enumOptions.map((option, i) => {
-               const checked = enumOptionsIsSelected<S>(option.value, value);
+               const checked = enumOptionsIsSelected(option.value, value);
                const itemDisabled =
                   Array.isArray(enumDisabled) && enumDisabled.indexOf(option.value) !== -1;
                const disabledCls = disabled || itemDisabled || readonly ? "disabled" : "";
@@ -71,7 +71,7 @@ function RadioWidget<
                         onChange={handleChange}
                         onBlur={handleBlur}
                         onFocus={handleFocus}
-                        aria-describedby={ariaDescribedByIds<T>(id)}
+                        aria-describedby={ariaDescribedByIds(id)}
                      />
                      <span>{option.label}</span>
                   </span>

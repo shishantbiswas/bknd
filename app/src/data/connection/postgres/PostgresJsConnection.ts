@@ -20,7 +20,7 @@ export class PostgresJsConnection extends PostgresConnection<PostgresJSDialectCo
    }
 
    override async close(): Promise<void> {
-      await this.client.end();
+      await (this.client as any).end();
    }
 }
 

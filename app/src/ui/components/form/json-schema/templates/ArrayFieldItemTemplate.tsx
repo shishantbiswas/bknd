@@ -1,5 +1,4 @@
 import type {
-   ArrayFieldTemplateItemType,
    FormContextType,
    RJSFSchema,
    StrictRJSFSchema,
@@ -15,7 +14,7 @@ export default function ArrayFieldItemTemplate<
    T = any,
    S extends StrictRJSFSchema = RJSFSchema,
    F extends FormContextType = any,
->(props: ArrayFieldTemplateItemType<T, S, F>) {
+>(props: any) {
    const {
       children,
       className,

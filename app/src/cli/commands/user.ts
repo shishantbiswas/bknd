@@ -80,7 +80,7 @@ async function create(app: App, options: any) {
    const email = await $text({
       message: "Enter email",
       validate: (v) => {
-         if (!v.includes("@")) {
+         if (!v?.includes("@")) {
             return "Invalid email";
          }
          return;
@@ -91,7 +91,7 @@ async function create(app: App, options: any) {
    const password = await $password({
       message: "Enter password",
       validate: (v) => {
-         if (v.length < 3) {
+         if (!v?.length || v.length < 3) {
             return "Invalid password";
          }
          return;
@@ -120,7 +120,7 @@ async function update(app: App, options: any) {
    const email = (await $text({
       message: "Which user? Enter email",
       validate: (v) => {
-         if (!v.includes("@")) {
+         if (!v?.includes("@")) {
             return "Invalid email";
          }
          return;
@@ -141,7 +141,7 @@ async function update(app: App, options: any) {
    const password = await $password({
       message: "New Password?",
       validate: (v) => {
-         if (v.length < 3) {
+         if (!v?.length || v.length < 3) {
             return "Invalid password";
          }
          return;
@@ -171,7 +171,7 @@ async function token(app: App, options: any) {
    const email = (await $text({
       message: "Which user? Enter email",
       validate: (v) => {
-         if (!v.includes("@")) {
+         if (!v?.includes("@")) {
             return "Invalid email";
          }
          return;

@@ -11,7 +11,7 @@ export default function HtmlField({
    ...props
 }: FieldProps) {
    function handleChange(data) {
-      onChange(data);
+      (onChange as any)(data);
    }
 
    const isDisabled = disabled || readonly;

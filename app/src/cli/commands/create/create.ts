@@ -244,10 +244,10 @@ async function action(options: {
          });
       } catch (e) {
          if (e instanceof Error) {
-            s.stop("Failed to download template: " + color.red(e.message), 1);
+            s.stop("Failed to download template: " + color.red((e as Error).message));
          } else {
             console.error(e);
-            s.stop("Failed to download template. Check logs above.", 1);
+            s.stop("Failed to download template. Check logs above.");
          }
 
          errorOutro();
@@ -293,10 +293,10 @@ async function action(options: {
             await execAsync(`cd ${ctx.dir} && ${install_cmd}`, { silent: true });
          } catch (e) {
             if (e instanceof Error) {
-               s.stop("Failed to install: " + color.red(e.message), 1);
+               s.stop("Failed to install: " + color.red((e as Error).message));
             } else {
                console.error(e);
-               s.stop("Failed to install. Check logs above.", 1);
+               s.stop("Failed to install. Check logs above.");
             }
 
             errorOutro();

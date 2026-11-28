@@ -172,7 +172,7 @@ function RouteComponent() {
 ```
 
 <Callout type="info">
-  Admin routes are expected to run on the client not using `ssr: false` will cause errors like `✘ [ERROR] No matching export in "node_modules/json-schema-library/dist/index.mjs" for import "Draft2019"` and production build might fail because of this
+  Admin routes are expected to run on the client. Not using `ssr: false` for admin routes may cause build errors in production.
 </Callout>
 
 

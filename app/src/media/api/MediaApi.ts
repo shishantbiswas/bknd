@@ -49,7 +49,10 @@ export class MediaApi extends ModuleApi<MediaApiOptions> {
       if (!res.ok || !res.body) {
          throw new Error("Failed to fetch file");
       }
-      return (await res.blob()) as File;
+      const blob = await res.blob();
+      // bun 1.4.0+ returns a plain Blob from res.blob() (no name/lastModified),
+      // so construct a proper File object with the requested filename.
+      return new File([blob], filename, { type: blob.type });
    }
 
    getFileUploadUrl(file?: { path: string }): string {

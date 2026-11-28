@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useMemo } from "react";
 import { useAuth } from "bknd/client";
 import "bknd/dist/styles.css";
 import { Admin } from "bknd/ui";
@@ -10,9 +11,10 @@ export const Route = createFileRoute("/admin/$")({
 
 function RouteComponent() {
   const { user } = useAuth();
+  const withProvider = useMemo(() => ({ user }), [user]);
   return (
     <Admin
-      withProvider={{ user: user }}
+      withProvider={withProvider}
       config={{
         basepath: "/admin",
         logo_return_path: "/../",

@@ -190,7 +190,7 @@ export class MediaController extends Controller {
          ),
          jsc("query", s.object({ overwrite: s.boolean().optional() })),
          permission(DataPermissions.entityCreate, {
-            context: (c) => ({ entity: c.req.param("entity") }),
+            context: (c) => ({ entity: c.req.param("entity") as string }),
          }),
          permission(MediaPermissions.uploadFile, {}),
          async (c) => {
@@ -213,7 +213,7 @@ export class MediaController extends Controller {
             const mediaRef = {
                scope: field_name,
                reference,
-               entity_id: entity_id,
+               entity_id: String(entity_id),
             };
 
             // check max items

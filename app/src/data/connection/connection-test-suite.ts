@@ -178,38 +178,39 @@ export function connectionTestSuite(
                .sort((a, b) => a.name.localeCompare(b.name)),
          }));
 
-         expect(clean).toEqual([
-            {
-               name: "test",
-               isView: false,
-               columns: [
-                  {
-                     name: "id",
-                     dataType: undefined,
-                     isNullable: false,
-                     isAutoIncrementing: true,
-                     hasDefaultValue: undefined,
-                     comment: undefined,
-                  },
-                  {
-                     name: "json",
-                     dataType: undefined,
-                     isNullable: true,
-                     isAutoIncrementing: false,
-                     hasDefaultValue: false,
-                     comment: undefined,
-                  },
-                  {
-                     name: "text",
-                     dataType: undefined,
-                     isNullable: true,
-                     isAutoIncrementing: false,
-                     hasDefaultValue: false,
-                     comment: undefined,
-                  },
-               ],
-            },
-         ]);
+expect(clean).toEqual([
+             {
+                name: "test",
+                isView: false,
+                isForeign: false,
+                columns: [
+                   {
+                      name: "id",
+                      dataType: undefined,
+                      isNullable: false,
+                      isAutoIncrementing: true,
+                      hasDefaultValue: undefined,
+                      comment: undefined,
+                   },
+                   {
+                      name: "json",
+                      dataType: undefined,
+                      isNullable: true,
+                      isAutoIncrementing: false,
+                      hasDefaultValue: false,
+                      comment: undefined,
+                   },
+                   {
+                      name: "text",
+                      dataType: undefined,
+                      isNullable: true,
+                      isAutoIncrementing: false,
+                      hasDefaultValue: false,
+                      comment: undefined,
+                   },
+                ],
+             },
+          ]);
 
          expect(await ctx.connection.getIntrospector().getIndices()).toEqual([
             {

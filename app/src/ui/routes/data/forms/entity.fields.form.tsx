@@ -143,12 +143,12 @@ export const EntityFieldsForm = forwardRef<EntityFieldsFormRef, EntityFieldsForm
       }
 
       const formProps = {
-         watch,
-         register,
-         setValue,
-         getValues,
-         control,
-         setError,
+          watch,
+          register,
+          setValue,
+          getValues,
+          control: control as any,
+          setError,
       };
       return (
          <>

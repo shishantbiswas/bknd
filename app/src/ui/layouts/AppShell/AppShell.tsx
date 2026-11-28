@@ -19,8 +19,28 @@ import { appShellStore } from "ui/store";
 import { useLocation } from "wouter";
 
 export function Root({ children }: { children: React.ReactNode }) {
-   const sidebarWidths = appShellStore((store) => store.sidebars);
-   const style = transformObject(sidebarWidths, (value) => value.width);
+   const [sidebarWidths, setSidebarWidths] = useState<Record<string, number>>(() => {
+      const sidebars = appShellStore.getState().sidebars as any;
+      const widths: Record<string, number> = {};
+      Object.keys(sidebars).forEach((key) => {
+         widths[key] = sidebars[key].width;
+      });
+      return widths;
+   });
+
+   useEffect(() => {
+      const unsubscribe = appShellStore.subscribe((state) => {
+         const sidebars = state.sidebars as any;
+         const widths: Record<string, number> = {};
+         Object.keys(sidebars).forEach((key) => {
+            widths[key] = sidebars[key].width;
+         });
+         setSidebarWidths(widths);
+      });
+      return unsubscribe;
+   }, []);
+
+   const style = sidebarWidths;
    return (
       <AppShellProvider>
          <div
@@ -117,7 +137,8 @@ export function Sidebar({
    maxWidth?: number;
 }) {
    const open = appShellStore((store) => store.sidebars[name]?.open);
-   const close = appShellStore((store) => store.closeSidebar(name));
+   const closeSidebarFn = appShellStore((store) => store.closeSidebar);
+   const close = () => closeSidebarFn(name);
    const width = appShellStore((store) => store.sidebars[name]?.width ?? 350);
    const ref = useClickOutside(close, ["mouseup", "touchend"]); //, [document.getElementById("header")]);
    const sidebarRef = useRef<HTMLDivElement>(null!);
@@ -192,7 +213,8 @@ const SidebarResize = ({
    minWidth?: number;
    maxWidth?: number;
 }) => {
-   const setSidebarWidth = appShellStore((store) => store.setSidebarWidth(name));
+   const setSidebarWidthFn = appShellStore((store) => store.setSidebarWidth);
+   const setSidebarWidth = (width: number) => setSidebarWidthFn(name)(width);
    const [isResizing, setIsResizing] = useState(false);
    const [start, setStart] = useState(0);
    const [startWidth, setStartWidth] = useState(sidebarRef.current?.offsetWidth ?? 0);

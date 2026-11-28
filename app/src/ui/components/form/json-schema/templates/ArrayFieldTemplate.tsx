@@ -1,5 +1,4 @@
 import {
-   type ArrayFieldTemplateItemType,
    type ArrayFieldTemplateProps,
    type FormContextType,
    type RJSFSchema,
@@ -22,7 +21,7 @@ export default function ArrayFieldTemplate<
       canAdd,
       className,
       disabled,
-      idSchema,
+      fieldPathId,
       uiSchema,
       items,
       onAddClick,
@@ -53,9 +52,9 @@ export default function ArrayFieldTemplate<
       ButtonTemplates: { AddButton },
    } = registry.templates;
    return (
-      <fieldset className={className} id={idSchema.$id}>
+      <fieldset className={className} id={String(fieldPathId)}>
          <ArrayFieldTitleTemplate
-            idSchema={idSchema}
+            fieldPathId={fieldPathId as any}
             title={uiOptions.title || title}
             required={required}
             schema={schema}
@@ -63,7 +62,7 @@ export default function ArrayFieldTemplate<
             registry={registry}
          />
          <ArrayFieldDescriptionTemplate
-            idSchema={idSchema}
+            fieldPathId={fieldPathId as any}
             description={uiOptions.description || schema.description}
             schema={schema}
             uiSchema={uiSchema}
@@ -72,7 +71,7 @@ export default function ArrayFieldTemplate<
          {items && items.length > 0 && (
             <div className="flex flex-col gap-3 array-items">
                {items.map(
-                  ({ key, children, ...itemProps }: ArrayFieldTemplateItemType<T, S, F>) => {
+                  ({ key, children, ...itemProps }: any) => {
                      const newChildren = cloneElement(children, {
                         // @ts-ignore
                         ...children.props,

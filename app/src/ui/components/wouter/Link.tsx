@@ -58,6 +58,7 @@ export function Link({
    className,
    native,
    onClick,
+   ref: _ref,
    ...props
 }: { className?: string; native?: boolean; transition?: boolean } & LinkProps) {
    const router = useRouter();

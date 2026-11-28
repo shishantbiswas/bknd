@@ -34,7 +34,23 @@ export abstract class SqliteConnection<Client = unknown> extends Connection<Clie
 
    constructor(config: SqliteConnectionConfig) {
       const { excludeTables, additionalPlugins } = config;
-      const plugins = [new ParseJSONResultsPlugin(), ...(additionalPlugins ?? [])];
+      const plugins = [
+         new ParseJSONResultsPlugin({
+            shouldParse: (value: string, _jsonPath: string) => {
+               if (!((value.startsWith('{') && value.endsWith('}')) ||
+                   (value.startsWith('[') && value.endsWith(']')))) {
+                  return false;
+               }
+               try {
+                  JSON.parse(value);
+                  return true;
+               } catch {
+                  return false;
+               }
+            },
+         }),
+         ...(additionalPlugins ?? []),
+      ];
 
       let kysely: Kysely<any>;
       if ("dialect" in config) {

@@ -1,4 +1,4 @@
-import Dagre from "@dagrejs/dagre";
+import dagre, { layout } from "@dagrejs/dagre";
 
 type Position = "top" | "right" | "bottom" | "left";
 type Node = {
@@ -18,11 +18,11 @@ type Edge = {
 export type LayoutProps = {
    nodes: Node[];
    edges: Edge[];
-   graph?: Dagre.GraphLabel;
+   graph?: any;
 };
 
 export const layoutWithDagre = ({ nodes, edges, graph }: LayoutProps) => {
-   const dagreGraph = new Dagre.graphlib.Graph();
+   const dagreGraph = new dagre.graphlib.Graph();
    dagreGraph.setDefaultEdgeLabel(() => ({}));
    dagreGraph.setGraph(graph || {});
 
@@ -34,10 +34,10 @@ export const layoutWithDagre = ({ nodes, edges, graph }: LayoutProps) => {
    });
 
    edges.forEach((edge) => {
-      dagreGraph.setEdge(edge.target, edge.source);
+      dagreGraph.setEdge(edge.source, edge.target);
    });
 
-   Dagre.layout(dagreGraph);
+   layout(dagreGraph);
 
    return {
       nodes: nodes.map((node) => {

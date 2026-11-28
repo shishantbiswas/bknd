@@ -40,18 +40,21 @@ export const useAnyOfContext = () => {
 const selectedAtom = atom<number | null>(null);
 
 const Root = ({ path = "", children }: AnyOfFieldRootProps) => {
+   const { schema: rootSchema } = useFormContext();
    const {
       setValue,
       lib,
       pointer,
-      value: { matchedIndex, schemas },
-      schema,
+      value: { matchedIndex },
    } = useDerivedFieldContext(path, (ctx) => {
       const [matchedIndex, schemas = []] = getMultiSchemaMatched(ctx.schema, ctx.value);
       return { matchedIndex, schemas };
    });
+   // Get adapter schema directly from root schema properties
+   const adapterSchema = rootSchema.properties?.adapter as any;
+   const schemas = adapterSchema?.anyOf ?? adapterSchema?.oneOf ?? [];
    const errors = useFormError(path, { strict: true });
-   if (!schema) return `AnyOfField(${path}): no schema ${pointer}`;
+   if (!adapterSchema) return `AnyOfField(${path}): no schema ${pointer}`;
    const [_selected, setSelected] = useAtom(selectedAtom);
    const {
       options: { anyOfNoneSelectedMode },
@@ -66,7 +69,20 @@ const Root = ({ path = "", children }: AnyOfFieldRootProps) => {
              : null;
 
    const select = useEvent((index: number | null) => {
-      setValue(path, index !== null ? lib.getTemplate(undefined, schemas[index]) : undefined);
+      if (index === null) {
+         setValue(path, undefined);
+      } else {
+         const selectedSchema = schemas[index];
+         const typeValue = selectedSchema.properties?.type?.const ?? "";
+         const config: any = {};
+         const configSchema = selectedSchema.properties?.config as any;
+         if (configSchema && typeof configSchema === "object") {
+            for (const key of Object.keys(configSchema)) {
+               config[key] = "";
+            }
+         }
+         setValue(path, { type: typeValue, config });
+      }
       setSelected(index);
    });
 
@@ -83,7 +99,7 @@ const Root = ({ path = "", children }: AnyOfFieldRootProps) => {
          options,
          selectSchema,
          selectedSchema,
-         schema,
+         schema: selectedSchema,
          schemas,
          selected,
       };

@@ -109,7 +109,8 @@ export function HeaderNavigation() {
 }
 
 function SidebarToggler({ name = "default" }: { name?: string }) {
-   const toggle = appShellStore((store) => store.toggleSidebar(name));
+   const toggleSidebar = appShellStore((store) => store.toggleSidebar);
+   const toggle = () => toggleSidebar(name);
    const open = appShellStore((store) => store.sidebars[name]?.open);
    return <IconButton id="toggle-sidebar" size="lg" Icon={open ? TbX : TbMenu2} onClick={toggle} />;
 }

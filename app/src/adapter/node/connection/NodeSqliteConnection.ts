@@ -3,6 +3,7 @@ import {
    type GenericSqliteConnection,
    type GenericSqliteConnectionConfig,
 } from "bknd";
+import { defaultIsQuery } from "kysely-generic-sqlite";
 import { DatabaseSync } from "node:sqlite";
 import { omitKeys } from "bknd/utils";
 
@@ -33,9 +34,15 @@ export function nodeSqlite(config?: NodeSqliteConnectionConfig) {
       (utils) => {
          const getStmt = (sql: string) => db.prepare(sql);
 
+         const isQuery = (sql: string, node: any) => {
+            if (defaultIsQuery(sql, node)) return true;
+            return node?.kind === "RawNode";
+         };
+
          return {
             db,
             query: utils.buildQueryFn({
+               isQuery,
                all: (sql, parameters = []) => getStmt(sql).all(...parameters),
                run: (sql, parameters = []) => {
                   const { changes, lastInsertRowid } = getStmt(sql).run(...parameters);

@@ -49,7 +49,7 @@ function SelectWidget<
    const handleFocus = useCallback(
       (event: FocusEvent<HTMLSelectElement>) => {
          const newValue = getValue(event, multiple);
-         return onFocus(id, enumOptionsValueForIndex<S>(newValue, enumOptions, optEmptyVal));
+         return onFocus(id, enumOptionsValueForIndex(newValue, enumOptions, optEmptyVal));
       },
       [onFocus, id, schema, multiple, enumOptions, optEmptyVal],
    );
@@ -57,7 +57,7 @@ function SelectWidget<
    const handleBlur = useCallback(
       (event: FocusEvent<HTMLSelectElement>) => {
          const newValue = getValue(event, multiple);
-         return onBlur(id, enumOptionsValueForIndex<S>(newValue, enumOptions, optEmptyVal));
+         return onBlur(id, enumOptionsValueForIndex(newValue, enumOptions, optEmptyVal));
       },
       [onBlur, id, schema, multiple, enumOptions, optEmptyVal],
    );
@@ -65,12 +65,12 @@ function SelectWidget<
    const handleChange = useCallback(
       (event: ChangeEvent<HTMLSelectElement>) => {
          const newValue = getValue(event, multiple);
-         return onChange(enumOptionsValueForIndex<S>(newValue, enumOptions, optEmptyVal));
+         return onChange(enumOptionsValueForIndex(newValue, enumOptions, optEmptyVal));
       },
       [onChange, schema, multiple, enumOptions, optEmptyVal],
    );
 
-   const selectedIndexes = enumOptionsIndexForValue<S>(value, enumOptions, multiple);
+   const selectedIndexes = enumOptionsIndexForValue(value, enumOptions, multiple);
    const showPlaceholderOption = !multiple && schema.default === undefined;
 
    return (
@@ -86,7 +86,7 @@ function SelectWidget<
          onBlur={handleBlur}
          onFocus={handleFocus}
          onChange={handleChange}
-         aria-describedby={ariaDescribedByIds<T>(id)}
+         aria-describedby={ariaDescribedByIds(id)}
       >
          {showPlaceholderOption && <option value="">{placeholder}</option>}
          {Array.isArray(enumOptions) &&

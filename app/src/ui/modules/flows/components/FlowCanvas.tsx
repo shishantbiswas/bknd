@@ -10,7 +10,8 @@ import {
    addEdge,
    useEdgesState,
    useNodesState,
-   useStore,
+   useReactFlowStoreApi,
+   useViewportStore,
 } from "@xyflow/react";
 import { type Execution, ExecutionEvent, ExecutionState, type Flow, type Task } from "flows";
 import { transform } from "lodash-es";
@@ -153,6 +154,7 @@ const zoomStore = (state) => {
    return state.transform[2];
 };
 const ZoomState = () => {
-   const zoom = useStore(zoomStore);
+   const { transform } = useViewportStore();
+   const zoom = transform[2];
    return <div>{Math.ceil(zoom * 100).toFixed(0)}%</div>;
 };

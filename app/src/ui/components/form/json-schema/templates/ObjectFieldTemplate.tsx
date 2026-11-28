@@ -25,9 +25,9 @@ export default function ObjectFieldTemplate<
    const {
       description,
       disabled,
+      fieldPathId,
       formData,
-      idSchema,
-      onAddClick,
+      onAddProperty,
       properties,
       readonly,
       registry,
@@ -64,10 +64,10 @@ export default function ObjectFieldTemplate<
 
    return (
       <>
-         <fieldset id={idSchema.$id} className="object-field">
+         <fieldset id={String(fieldPathId)} className="object-field">
             {title && (
                <TitleFieldTemplate
-                  id={titleId<T>(idSchema)}
+                  id={titleId(fieldPathId)}
                   title={title}
                   required={required}
                   schema={schema}
@@ -77,7 +77,7 @@ export default function ObjectFieldTemplate<
             )}
             {description && (
                <DescriptionFieldTemplate
-                  id={descriptionId<T>(idSchema)}
+                  id={descriptionId(fieldPathId)}
                   description={description}
                   schema={schema}
                   uiSchema={uiSchema}
@@ -89,7 +89,7 @@ export default function ObjectFieldTemplate<
             {_canExpand && (
                <AddButton
                   className="object-property-expand"
-                  onClick={onAddClick(schema)}
+                  onClick={onAddProperty}
                   disabled={disabled || readonly}
                   uiSchema={uiSchema}
                   registry={registry}

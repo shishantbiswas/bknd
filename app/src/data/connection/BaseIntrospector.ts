@@ -1,16 +1,15 @@
 import {
-   type DatabaseMetadata,
+   type DatabaseIntrospector,
    type DatabaseMetadataOptions,
    type Kysely,
    type KyselyPlugin,
    type RawBuilder,
    type TableMetadata,
-   type DatabaseIntrospector,
+   type ColumnMetadata,
    type SchemaMetadata,
    ParseJSONResultsPlugin,
-   DEFAULT_MIGRATION_TABLE,
-   DEFAULT_MIGRATION_LOCK_TABLE,
 } from "kysely";
+import { DEFAULT_MIGRATION_TABLE, DEFAULT_MIGRATION_LOCK_TABLE } from "kysely/migration";
 import { KyselyPluginRunner } from "data/plugins/KyselyPluginRunner";
 import type { IndexMetadata } from "data/connection/Connection";
 
@@ -23,6 +22,10 @@ export type BaseIntrospectorConfig = {
    excludeTables?: string[];
    plugins?: KyselyPlugin[];
 };
+
+export interface DatabaseMetadata {
+   tables: TableMetadata[];
+}
 
 export abstract class BaseIntrospector implements DatabaseIntrospector {
    readonly _excludeTables: string[] = [];
@@ -40,7 +43,7 @@ export abstract class BaseIntrospector implements DatabaseIntrospector {
    abstract getSchemas(): Promise<SchemaMetadata[]>;
 
    protected getExcludedTableNames(): string[] {
-      return [...this._excludeTables, DEFAULT_MIGRATION_TABLE, DEFAULT_MIGRATION_LOCK_TABLE];
+      return [...this._excludeTables, String(DEFAULT_MIGRATION_TABLE), String(DEFAULT_MIGRATION_LOCK_TABLE)];
    }
 
    protected async executeWithPlugins<T>(query: RawBuilder<any>): Promise<T> {
@@ -69,6 +72,7 @@ export abstract class BaseIntrospector implements DatabaseIntrospector {
       return schema.map((table) => ({
          name: table.name,
          isView: table.isView,
+         isForeign: false,
          columns: table.columns,
       }));
    }

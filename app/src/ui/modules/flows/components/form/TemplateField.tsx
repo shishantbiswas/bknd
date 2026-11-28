@@ -24,12 +24,12 @@ export function TemplateField<
 
    function handleModeSwitch(mode: Mode) {
       setMode(mode);
-      props.onChange(values[mode]);
+      (props.onChange as any)(values[mode]);
    }
 
    function onChange(value: any) {
       setValues({ ...values, [mode]: value });
-      props.onChange(value);
+      (props.onChange as any)(value as any);
    }
 
    let _schema: any = schema;

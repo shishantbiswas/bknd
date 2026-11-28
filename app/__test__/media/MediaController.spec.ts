@@ -9,6 +9,8 @@ import { StorageLocalAdapter } from "adapter/node/storage/StorageLocalAdapter";
 import { assetsPath, assetsTmpPath } from "../helper";
 import { disableConsoleLog, enableConsoleLog } from "core/utils/test";
 import * as proto from "data/prototype";
+import Database from "libsql";
+import { SqliteLocalConnection } from "data/connection";
 
 beforeAll(() => {
    disableConsoleLog();
@@ -19,7 +21,10 @@ afterAll(enableConsoleLog);
 const path = `${assetsPath}/image.png`;
 
 async function makeApp(mediaOverride: Partial<TAppMediaConfig> = {}) {
+   const dummyDb = new Database(":memory:");
+   const connection = new SqliteLocalConnection(dummyDb);
    const app = createApp({
+      connection,
       config: {
          media: mergeObject(
             {
@@ -131,7 +136,10 @@ describe("MediaController", () => {
    });
 
    test("entity upload with max_items and overwrite", async () => {
+      const dummyDb = new Database(":memory:");
+      const connection = new SqliteLocalConnection(dummyDb);
       const app = createApp({
+         connection,
          config: {
             media: mergeObject(
                {

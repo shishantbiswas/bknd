@@ -148,7 +148,6 @@ export function Canvas({
 
    return (
       <ReactFlow
-         colorMode={theme}
          onConnect={onConnect}
          onConnectEnd={onConnectEnd}
          className={

@@ -1,7 +1,7 @@
 import type { DB as DefaultDB, EntityRelation, PrimaryFieldType } from "bknd";
 import { $console } from "bknd/utils";
 import { type EmitsEvents, EventManager } from "core/events";
-import { type SelectQueryBuilder, sql } from "kysely";
+import { type SelectQueryBuilder } from "kysely";
 import { InvalidSearchParamsException } from "../../errors";
 import { MutatorEvents, RepositoryEvents } from "../../events";
 import { type RepoQuery, getRepoQueryTemplate } from "data/server/query";
@@ -371,7 +371,7 @@ export class Repository<TBD extends object = DefaultDB, TB extends keyof TBD = a
       const entity = this.entity;
       const options = this.getValidOptions({ where });
 
-      const selector = this.conn.fn.count<number>(sql`*`).as("count");
+      const selector = this.conn.fn.countAll<number>().as("count");
       let qb = this.conn.selectFrom(entity.name).select(selector);
 
       // add where if present
@@ -394,7 +394,7 @@ export class Repository<TBD extends object = DefaultDB, TB extends keyof TBD = a
       const entity = this.entity;
       const options = this.getValidOptions({ where });
 
-      const selector = this.conn.fn.count<number>(sql`*`).as("count");
+      const selector = this.conn.fn.countAll<number>().as("count");
       let qb = this.conn.selectFrom(entity.name).select(selector);
 
       // add mandatory where

@@ -24,8 +24,8 @@ export default function WrapIfAdditionalTemplate<
       style,
       disabled,
       label,
-      onKeyChange,
-      onDropPropertyClick,
+      onKeyRename,
+      onRemoveProperty,
       readonly,
       required,
       schema,
@@ -57,7 +57,7 @@ export default function WrapIfAdditionalTemplate<
                      className="array-item-remove btn-block"
                      style={{ border: "0" }}
                      disabled={disabled || readonly}
-                     onClick={onDropPropertyClick(label)}
+                     onClick={onRemoveProperty}
                      uiSchema={uiSchema}
                      registry={registry}
                   />
@@ -66,7 +66,7 @@ export default function WrapIfAdditionalTemplate<
                         className="form-control"
                         type="text"
                         id={`${id}-key`}
-                        onBlur={(event) => onKeyChange(event.target.value)}
+                        onBlur={(event) => onKeyRename(event.target.value)}
                         defaultValue={label}
                      />
                   </div>

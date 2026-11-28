@@ -8,6 +8,10 @@ import { Exception } from "core/errors";
 import { isDebug } from "core/env";
 import { AuthStrategy } from "../Strategy";
 
+function isOAuth2Error(error: unknown): error is oauth.OAuth2Error {
+  return typeof error === "object" && error !== null && "error" in error;
+}
+
 type ConfiguredIssuers = keyof typeof issuers;
 type SupportedTypes = "oauth2" | "oidc";
 
@@ -167,106 +171,136 @@ export class OAuthStrategy extends AuthStrategy<typeof schemaProvided> {
       };
    }
 
-   private async oidc(
-      callbackParams: URL | URLSearchParams,
-      options: { redirect_uri: string; state: string; scopes?: string[] },
-   ) {
-      const config = await this.getConfig();
-      const { client, as, type } = config;
+private async oidc(
+       callbackParams: URL | URLSearchParams,
+       options: { redirect_uri: string; state: string; scopes?: string[] },
+    ) {
+       const config = await this.getConfig();
+       const { client, as, type } = config;
 
-      const parameters = oauth.validateAuthResponse(
-         as,
-         client, // no client_secret required
-         callbackParams,
-         oauth.expectNoState,
-      );
-      if (oauth.isOAuth2Error(parameters)) {
-         throw new OAuthCallbackException(parameters, "validateAuthResponse");
-      }
+       let parameters: URLSearchParams;
+       try {
+          parameters = oauth.validateAuthResponse(
+             as,
+             client, // no client_secret required
+             callbackParams,
+             oauth.expectNoState,
+          );
+       } catch (e) {
+          if (e instanceof oauth.AuthorizationResponseError) {
+             throw new OAuthCallbackException(e, "validateAuthResponse");
+          }
+          throw e;
+       }
 
-      const response = await oauth.authorizationCodeGrantRequest(
-         as,
-         client,
-         parameters,
-         options.redirect_uri,
-         options.state,
-      );
+       let response: Response;
+       try {
+          response = await oauth.authorizationCodeGrantRequest(
+             as,
+             client,
+             oauth.ClientSecretPost(client.client_secret),
+             parameters,
+             options.redirect_uri,
+             options.state,
+          );
+       } catch (e) {
+          if (e instanceof oauth.ResponseBodyError) {
+             throw new OAuthCallbackException(e.cause, "authorizationCodeGrantRequest");
+          }
+          if (e instanceof oauth.WWWAuthenticateChallengeError) {
+             throw new OAuthCallbackException(e.cause, "www-authenticate");
+          }
+          throw e;
+       }
 
-      const challenges = oauth.parseWwwAuthenticateChallenges(response);
-      if (challenges) {
-         // @todo: Handle www-authenticate challenges as needed
-         throw new OAuthCallbackException(challenges, "www-authenticate");
-      }
+       const { challenge_supported, challenge } = await this.getCodeChallenge(as, options.state);
 
-      const { challenge_supported, challenge } = await this.getCodeChallenge(as, options.state);
+       const expectedNonce = challenge_supported ? undefined : challenge;
+       let result: oauth.TokenEndpointResponse;
+       try {
+          result = await oauth.processAuthorizationCodeResponse(as, client, response, {
+             expectedNonce,
+          });
+       } catch (e) {
+          if (e instanceof oauth.ResponseBodyError) {
+             throw new OAuthCallbackException(e.cause, "processAuthorizationCodeResponse");
+          }
+          if (e instanceof oauth.WWWAuthenticateChallengeError) {
+             throw new OAuthCallbackException(e.cause, "www-authenticate");
+          }
+          throw e;
+       }
 
-      const expectedNonce = challenge_supported ? undefined : challenge;
-      const result = await oauth.processAuthorizationCodeOpenIDResponse(
-         as,
-         client,
-         response,
-         expectedNonce,
-      );
-      if (oauth.isOAuth2Error(result)) {
-         // @todo: Handle OAuth 2.0 response body error
-         throw new OAuthCallbackException(result, "processAuthorizationCodeOpenIDResponse");
-      }
+       const claims = oauth.getValidatedIdTokenClaims(result)!;
+       const infoRequest = await oauth.userInfoRequest(as, client, result.access_token!);
+       const resultUser = await oauth.processUserInfoResponse(as, client, claims.sub!, infoRequest);
 
-      const claims = oauth.getValidatedIdTokenClaims(result);
-      const infoRequest = await oauth.userInfoRequest(as, client, result.access_token!);
-      const resultUser = await oauth.processUserInfoResponse(as, client, claims.sub, infoRequest);
+       return await config.profile(resultUser, config, claims); // @todo: check claims
+    }
 
-      return await config.profile(resultUser, config, claims); // @todo: check claims
-   }
+private async oauth2(
+       callbackParams: URL | URLSearchParams,
+       options: { redirect_uri: string; state: string; scopes?: string[] },
+    ) {
+       const config = await this.getConfig();
+       const { client, type, as, profile } = config;
 
-   private async oauth2(
-      callbackParams: URL | URLSearchParams,
-      options: { redirect_uri: string; state: string; scopes?: string[] },
-   ) {
-      const config = await this.getConfig();
-      const { client, type, as, profile } = config;
+       let parameters: URLSearchParams;
+       try {
+          parameters = oauth.validateAuthResponse(
+             as,
+             client, // no client_secret required
+             callbackParams,
+             oauth.expectNoState,
+          );
+       } catch (e) {
+          if (e instanceof oauth.AuthorizationResponseError) {
+             throw new OAuthCallbackException(e, "validateAuthResponse");
+          }
+          throw e;
+       }
 
-      const parameters = oauth.validateAuthResponse(
-         as,
-         client, // no client_secret required
-         callbackParams,
-         oauth.expectNoState,
-      );
-      if (oauth.isOAuth2Error(parameters)) {
-         throw new OAuthCallbackException(parameters, "validateAuthResponse");
-      }
+       let response: Response;
+       try {
+          response = await oauth.authorizationCodeGrantRequest(
+             as,
+             client,
+             oauth.ClientSecretPost(client.client_secret),
+             parameters,
+             options.redirect_uri,
+             options.state,
+          );
+       } catch (e) {
+          if (e instanceof oauth.ResponseBodyError) {
+             throw new OAuthCallbackException(e.cause, "authorizationCodeGrantRequest");
+          }
+          if (e instanceof oauth.WWWAuthenticateChallengeError) {
+             throw new OAuthCallbackException(e.cause, "www-authenticate");
+          }
+          throw e;
+       }
 
-      const response = await oauth.authorizationCodeGrantRequest(
-         as,
-         client,
-         parameters,
-         options.redirect_uri,
-         options.state,
-      );
+       // slack does not return valid "token_type"...
+       const copy = response.clone();
+       let result: oauth.TokenEndpointResponse;
+       try {
+          result = await oauth.processAuthorizationCodeResponse(as, client, response);
+       } catch (e) {
+          if (e instanceof oauth.ResponseBodyError) {
+             // fallback to parsing response body manually
+             result = (await copy.json()) as any;
+          } else if (e instanceof oauth.WWWAuthenticateChallengeError) {
+             throw new OAuthCallbackException(e.cause, "www-authenticate");
+          } else {
+             throw e;
+          }
+       }
 
-      const challenges = oauth.parseWwwAuthenticateChallenges(response);
-      if (challenges) {
-         // @todo: Handle www-authenticate challenges as needed
-         throw new OAuthCallbackException(challenges, "www-authenticate");
-      }
+       const res2 = await oauth.userInfoRequest(as, client, result.access_token!);
+       const user = await res2.json();
 
-      // slack does not return valid "token_type"...
-      const copy = response.clone();
-      let result: any = {};
-      try {
-         result = await oauth.processAuthorizationCodeOAuth2Response(as, client, response);
-         if (oauth.isOAuth2Error(result)) {
-            throw new Error(); // Handle OAuth 2.0 response body error
-         }
-      } catch (e) {
-         result = (await copy.json()) as any;
-      }
-
-      const res2 = await oauth.userInfoRequest(as, client, result.access_token!);
-      const user = await res2.json();
-
-      return await config.profile(user, config, result);
-   }
+       return await config.profile(user, config, result);
+    }
 
    async callback(
       callbackParams: URL | URLSearchParams,

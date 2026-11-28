@@ -16,7 +16,7 @@ export default function JsonField({
    return (
       <div className="flex flex-col gap-2">
          <Label label={props.name} id={id} />
-         <JsonEditor value={formData} editable={!isDisabled} onChange={onChange} />
+         <JsonEditor value={formData} editable={!isDisabled} onChange={onChange as any} />
       </div>
    );
 }

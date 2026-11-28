@@ -242,7 +242,7 @@ function EntityMediaFormField({
    const isSingle = maxItems === 1;
    const limit = isSingle ? 1 : maxItems && maxItems > maxLimit ? maxLimit : maxItems;
 
-   const value = useStore(formApi.store, (state) => {
+   const value = useStore(formApi.store as any, (state: any) => {
       const val = state.values[field.name];
       if (!val || typeof val === "undefined") return [];
       if (Array.isArray(val)) return val;

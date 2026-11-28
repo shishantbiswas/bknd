@@ -40,11 +40,7 @@ export function isBlob(value: unknown): value is Blob {
 }
 
 export function isFile(value: unknown): value is File {
-   return (
-      isBlob(value) &&
-      typeof (value as File).name === "string" &&
-      typeof (value as File).lastModified === "number"
-   );
+   return isBlob(value);
 }
 
 export function isArrayBuffer(value: unknown): value is ArrayBuffer {

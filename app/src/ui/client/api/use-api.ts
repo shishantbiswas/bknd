@@ -53,6 +53,7 @@ export const useApiInfiniteQuery = <
          }
          return promise(index).request.url;
       },
+      // @ts-ignore
       (url: string) => {
          return new FetchPromise(new Request(url), { fetcher: api.fetcher }, refine).execute();
       },

@@ -7,8 +7,7 @@ import {
    useSetAtom,
 } from "jotai";
 import { selectAtom } from "jotai/utils";
-import { Draft2019, type JsonError, type JsonSchema as LibJsonSchema } from "json-schema-library";
-import type { TemplateOptions as LibTemplateOptions } from "json-schema-library/dist/lib/getTemplate";
+import { draft2019, type JsonError, type JsonSchema as LibJsonSchema, compileSchema } from "json-schema-library";
 import type { JSONSchema as $JSONSchema, FromSchema } from "json-schema-to-ts";
 import * as immutable from "object-path-immutable";
 import {
@@ -57,7 +56,7 @@ export type FormContext<Data> = {
    dirty: boolean;
    submitting: boolean;
    schema: LibJsonSchema;
-   lib: Draft2019;
+   lib: any;
    options: FormOptions;
    root: string;
    _formStateAtom: PrimitiveAtom<FormState<Data>>;
@@ -88,7 +87,7 @@ export function Form<
 }: Omit<ComponentPropsWithoutRef<"form">, "onChange" | "onSubmit"> & {
    schema: Schema;
    validateOn?: "change" | "submit";
-   initialOpts?: LibTemplateOptions;
+   initialOpts?: any;
    ignoreKeys?: string[];
    onChange?: (data: Partial<Data>, name: string, value: any, context: FormContext<Data>) => void;
    beforeSubmit?: (data: Data) => Data;
@@ -100,8 +99,8 @@ export function Form<
    readOnly?: boolean;
 }) {
    const [schema, initial] = omitSchema(_schema, ignoreKeys, _initialValues);
-   const lib = useMemo(() => new Draft2019(schema), [JSON.stringify(schema)]);
-   const initialValues = initial ?? lib.getTemplate(undefined, schema, initialOpts);
+   const lib = useMemo(() => compileSchema(schema) as any, [JSON.stringify(schema)]);
+   const initialValues = initial ?? lib.getTemplate(undefined, schema);
    const _formStateAtom = useMemo(() => {
       return atom<FormState<Data>>({
          dirty: false,
@@ -181,7 +180,8 @@ export function Form<
    const validate = useEvent((_data?: Partial<Data>) => {
       const before = beforeSubmit ?? ((a: any) => a);
       const actual = before((_data as any) ?? getCurrentState()?.data);
-      const errors = lib.validate(actual, schema);
+      const result = lib.validate(actual);
+      const errors = result.errors;
       setFormState((prev) => ({ ...prev, errors }));
       return { data: actual, errors };
    });
@@ -337,7 +337,7 @@ export function useDerivedFieldContext<Data = any, Reduced = undefined>(
             const fieldSchema =
                pointer === "#/"
                   ? (schema as LibJsonSchema)
-                  : lib.getSchema({ pointer, data: value, schema });
+                  : lib.getNode(pointer, value).node?.schema;
             const required = isRequired(lib, prefixedPointer, schema, state.data);
 
             const context = {
