@@ -261,8 +261,12 @@ export class DataController extends Controller {
                return this.notFound(c);
             }
 
+            const { filter } = this.ctx.guard.filters(DataPermissions.entityRead, c, {
+               entity,
+            });
+
             const where = c.req.valid("json") as any;
-            const result = await this.em.repository(entity).count(where);
+            const result = await this.em.repository(entity).count(where, { rlsFilter: filter });
             return c.json({ entity, ...result.data });
          },
       );
@@ -286,8 +290,12 @@ export class DataController extends Controller {
                return this.notFound(c);
             }
 
+            const { filter } = this.ctx.guard.filters(DataPermissions.entityRead, c, {
+               entity,
+            });
+
             const where = c.req.valid("json") as any;
-            const result = await this.em.repository(entity).exists(where);
+            const result = await this.em.repository(entity).exists(where, { rlsFilter: filter });
             return c.json({ entity, ...result.data });
          },
       );
@@ -332,14 +340,15 @@ export class DataController extends Controller {
                return this.notFound(c);
             }
 
-            const { merge } = this.ctx.guard.filters(DataPermissions.entityRead, c, {
+            const { filter } = this.ctx.guard.filters(DataPermissions.entityRead, c, {
                entity,
             });
 
             const options = c.req.valid("query") as RepoQuery;
-            const result = await this.em.repository(entity).findMany({
-               ...options,
-               where: merge(options.where),
+            const result = await this.em.repository(entity).findMany(options, {
+               rlsFilter: filter,
+               guard: this.ctx.guard,
+               c,
             });
 
             return c.json(result, { status: result.data ? 200 : 404 });
@@ -378,7 +387,7 @@ export class DataController extends Controller {
                return this.notFound(c);
             }
             const options = c.req.valid("query") as RepoQuery;
-            const { merge } = this.ctx.guard.filters(
+            const { filter } = this.ctx.guard.filters(
                DataPermissions.entityRead,
                c,
                c.req.valid("param"),
@@ -386,7 +395,7 @@ export class DataController extends Controller {
             const id_name = this.em.entity(entity).getPrimaryField().name;
             const result = await this.em
                .repository(entity)
-               .findOne(merge({ [id_name]: id }), options);
+               .findOne({ [id_name]: id }, options, { rlsFilter: filter, guard: this.ctx.guard, c });
 
             return c.json(result, { status: result.data ? 200 : 404 });
          },
@@ -423,15 +432,16 @@ export class DataController extends Controller {
                .repository(entity)
                .getEntityByReference(reference);
 
-            const { merge } = this.ctx.guard.filters(DataPermissions.entityRead, c, {
+            const { filter } = this.ctx.guard.filters(DataPermissions.entityRead, c, {
                entity: newEntity.name,
                id,
                reference,
             });
 
-            const result = await this.em.repository(entity).findManyByReference(id, reference, {
-               ...options,
-               where: merge(options.where),
+            const result = await this.em.repository(entity).findManyByReference(id, reference, options, {
+               rlsFilter: filter,
+               guard: this.ctx.guard,
+               c,
             });
 
             return c.json(result, { status: result.data ? 200 : 404 });
@@ -476,12 +486,13 @@ export class DataController extends Controller {
                return this.notFound(c);
             }
             const options = c.req.valid("json") as RepoQuery;
-            const { merge } = this.ctx.guard.filters(DataPermissions.entityRead, c, {
+            const { filter } = this.ctx.guard.filters(DataPermissions.entityRead, c, {
                entity,
             });
-            const result = await this.em.repository(entity).findMany({
-               ...options,
-               where: merge(options.where),
+            const result = await this.em.repository(entity).findMany(options, {
+               rlsFilter: filter,
+               guard: this.ctx.guard,
+               c,
             });
 
             return c.json(result, { status: result.data ? 200 : 404 });
@@ -569,10 +580,10 @@ export class DataController extends Controller {
                update: EntityData;
                where: RepoQuery["where"];
             };
-            const { merge } = this.ctx.guard.filters(DataPermissions.entityUpdate, c, {
+            const { filter } = this.ctx.guard.filters(DataPermissions.entityUpdate, c, {
                entity,
             });
-            const result = await this.em.mutator(entity).updateWhere(update, merge(where));
+            const result = await this.em.mutator(entity).updateWhere(update, where, filter);
 
             return c.json(result);
          },
@@ -673,10 +684,10 @@ export class DataController extends Controller {
                return this.notFound(c);
             }
             const where = (await c.req.json()) as RepoQuery["where"];
-            const { merge } = this.ctx.guard.filters(DataPermissions.entityDelete, c, {
+            const { filter } = this.ctx.guard.filters(DataPermissions.entityDelete, c, {
                entity,
             });
-            const result = await this.em.mutator(entity).deleteWhere(merge(where));
+            const result = await this.em.mutator(entity).deleteWhere(where, filter);
 
             return c.json(result);
          },

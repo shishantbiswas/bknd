@@ -1,4 +1,5 @@
-import { readFile, readdir, stat, unlink, writeFile } from "node:fs/promises";
+import { readFile, readdir, realpath, stat, unlink, writeFile } from "node:fs/promises";
+import { resolve, sep } from "node:path";
 import type { FileBody, FileListObject, FileMeta, FileUploadPayload } from "bknd";
 import { StorageAdapter, guessMimeType } from "bknd";
 import { parse, s, isFile } from "bknd/utils";
@@ -13,10 +14,32 @@ export type LocalAdapterConfig = s.Static<typeof localAdapterConfig>;
 
 export class StorageLocalAdapter extends StorageAdapter {
    private config: LocalAdapterConfig;
+   private rootPath: string;
+   private _rootRealpath?: string;
 
    constructor(config: Partial<LocalAdapterConfig> = {}) {
       super();
       this.config = parse(localAdapterConfig, config);
+      this.rootPath = resolve(this.config.path);
+   }
+
+   private async getRootRealpath(): Promise<string> {
+      if (this._rootRealpath) return this._rootRealpath;
+      try {
+         this._rootRealpath = await realpath(this.rootPath);
+      } catch {
+         this._rootRealpath = this.rootPath;
+      }
+      return this._rootRealpath;
+   }
+
+   private async resolveKey(key: string): Promise<string> {
+      const root = await this.getRootRealpath();
+      const resolved = resolve(root, key);
+      if (resolved !== root && !resolved.startsWith(root + sep)) {
+         throw new Error(`Path traversal detected: ${key}`);
+      }
+      return resolved;
    }
 
    getSchema() {
@@ -28,12 +51,14 @@ export class StorageLocalAdapter extends StorageAdapter {
    }
 
    async listObjects(prefix?: string): Promise<FileListObject[]> {
-      const files = await readdir(this.config.path);
+      const root = await this.getRootRealpath();
+      const files = await readdir(root);
       const fileStats = await Promise.all(
          files
             .filter((file) => !prefix || file.startsWith(prefix))
             .map(async (file) => {
-               const stats = await stat(`${this.config.path}/${file}`);
+               const filePath = await this.resolveKey(file);
+               const stats = await stat(filePath);
                return {
                   key: file,
                   last_modified: stats.mtime,
@@ -59,7 +84,7 @@ export class StorageLocalAdapter extends StorageAdapter {
          throw new Error("Body is empty");
       }
 
-      const filePath = `${this.config.path}/${key}`;
+      const filePath = await this.resolveKey(key);
       await writeFile(filePath, isFile(body) ? body.stream() : body);
 
       return await this.computeEtag(body);
@@ -67,15 +92,17 @@ export class StorageLocalAdapter extends StorageAdapter {
 
    async deleteObject(key: string): Promise<void> {
       try {
-         await unlink(`${this.config.path}/${key}`);
-      } catch (e) {}
+         const filePath = await this.resolveKey(key);
+         await unlink(filePath);
+      } catch (_e) {}
    }
 
    async objectExists(key: string): Promise<boolean> {
       try {
-         const stats = await stat(`${this.config.path}/${key}`);
+         const filePath = await this.resolveKey(key);
+         const stats = await stat(filePath);
          return stats.isFile();
-      } catch (error) {
+      } catch (_error) {
          return false;
       }
    }
@@ -108,7 +135,7 @@ export class StorageLocalAdapter extends StorageAdapter {
 
    async getObject(key: string, headers: Headers): Promise<Response> {
       try {
-         const filePath = `${this.config.path}/${key}`;
+         const filePath = await this.resolveKey(key);
          const stats = await stat(filePath);
          const fileSize = stats.size;
          const mimeType = guessMimeType(key);
@@ -164,7 +191,8 @@ export class StorageLocalAdapter extends StorageAdapter {
    }
 
    async getObjectMeta(key: string): Promise<FileMeta> {
-      const stats = await stat(`${this.config.path}/${key}`);
+      const filePath = await this.resolveKey(key);
+      const stats = await stat(filePath);
       return {
          type: guessMimeType(key) || "application/octet-stream",
          size: stats.size,

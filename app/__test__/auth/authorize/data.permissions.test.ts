@@ -254,7 +254,7 @@ describe("data permissions", async () => {
             },
             body: JSON.stringify({
                update: { content: "post 4" },
-               where: { users_id: { $isnull: 0 } },
+               where: { users_id: { $isnull: 1 } },
             }),
          });
          expect(res.status).toBe(200); // because filtered
