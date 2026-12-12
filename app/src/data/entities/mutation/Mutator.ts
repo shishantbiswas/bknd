@@ -248,13 +248,16 @@ export class Mutator<
       return validated;
    }
 
-   private appendWhere<QB extends MutatorUpdateOrDelete>(qb: QB, _where?: RepoQuery["where"]): QB {
+   private appendWhere<QB extends MutatorUpdateOrDelete>(
+      qb: QB,
+      _where?: RepoQuery["where"],
+      rlsFilter?: RepoQuery["where"],
+   ): QB {
       const entity = this.entity;
 
       const alias = entity.name;
-      const aliased = (field: string) => `${alias}.${field}`;
 
-      // add where if present
+      // add user where if present
       if (_where) {
          // @todo: add tests for aliased fields in where
          const invalid = WhereBuilder.getPropertyNames(_where).filter((field) => {
@@ -265,14 +268,22 @@ export class Mutator<
             throw new InvalidSearchParamsException(`Invalid where field(s): ${invalid.join(", ")}`);
          }
 
-         return WhereBuilder.addClause(qb, _where);
+         qb = WhereBuilder.addClause(qb, _where);
+      }
+
+      // apply RLS filter as an independent outer AND clause
+      if (rlsFilter) {
+         qb = WhereBuilder.addClause(qb, rlsFilter);
       }
 
       return qb;
    }
 
    // @todo: decide whether entries should be deleted all at once or one by one (for events)
-   async deleteWhere(where: RepoQuery["where"]): Promise<MutatorResult<Output[]>> {
+   async deleteWhere(
+      where: RepoQuery["where"],
+      rlsFilter?: RepoQuery["where"],
+   ): Promise<MutatorResult<Output[]>> {
       const entity = this.entity;
 
       // @todo: add a way to delete all by adding force?
@@ -280,7 +291,7 @@ export class Mutator<
          throw new Error("Where clause must be provided for mass deletion");
       }
 
-      const qb = this.appendWhere(this.conn.deleteFrom(entity.name), where).returning(
+      const qb = this.appendWhere(this.conn.deleteFrom(entity.name), where, rlsFilter).returning(
          entity.getSelect(),
       );
 
@@ -290,6 +301,7 @@ export class Mutator<
    async updateWhere(
       data: Partial<Input>,
       where: RepoQuery["where"],
+      rlsFilter?: RepoQuery["where"],
    ): Promise<MutatorResult<Output[]>> {
       const entity = this.entity;
       const validatedData = await this.getValidatedData(data, "update");
@@ -299,7 +311,11 @@ export class Mutator<
          throw new Error("Where clause must be provided for mass update");
       }
 
-      const query = this.appendWhere(this.conn.updateTable(entity.name), where)
+      const query = this.appendWhere(
+         this.conn.updateTable(entity.name),
+         where,
+         rlsFilter,
+      )
          .set(validatedData as any)
          .returning(entity.getSelect());
 

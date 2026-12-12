@@ -12,6 +12,8 @@ import {
    WhereBuilder,
    WithBuilder,
 } from "../index";
+import type { Guard, GuardContext } from "auth/authorize/Guard";
+import type { WhereQuery } from "./WhereBuilder";
 import { JoinBuilder } from "./JoinBuilder";
 import { RepositoryResult, type RepositoryResultOptions } from "./RepositoryResult";
 
@@ -56,7 +58,12 @@ export class Repository<TBD extends object = DefaultDB, TB extends keyof TBD = a
       }
    }
 
-   getValidOptions(options?: Partial<RepoQuery>): RepoQuery {
+   private isHiddenForRead(entityName: string, field: string): boolean {
+      const f = this.em.entity(entityName).getField(field);
+      return typeof f !== "undefined" && f.isHidden("read");
+   }
+
+   getValidOptions(options?: Partial<RepoQuery>, opts?: { skipHiddenValidation?: boolean }): RepoQuery {
       const entity = this.entity;
       // @todo: if not cloned deep, it will keep references and error if multiple requests come in
       const validated = {
@@ -66,6 +73,8 @@ export class Repository<TBD extends object = DefaultDB, TB extends keyof TBD = a
       } satisfies Required<RepoQuery>;
 
       if (!options) return validated;
+
+      const skipHidden = opts?.skipHiddenValidation === true;
 
       if (options.sort) {
          if (!validated.select.includes(options.sort.by)) {
@@ -131,7 +140,7 @@ export class Repository<TBD extends object = DefaultDB, TB extends keyof TBD = a
                // check aliases first (added joins)
                if (aliases.includes(alias)) {
                   this.checkIndex(alias, prop, "where");
-                  return !this.em.entity(alias).getField(prop);
+                  return (skipHidden ? false : this.isHiddenForRead(alias, prop)) || !this.em.entity(alias).getField(prop);
                }
                // check if alias (entity) exists
                if (!this.em.hasEntity(alias)) {
@@ -141,8 +150,12 @@ export class Repository<TBD extends object = DefaultDB, TB extends keyof TBD = a
                const related = this.em.relationOf(entity.name, alias);
                if (related) {
                   const other = related.other(entity);
-                  if (other.entity.getField(prop)) {
+                  const f = other.entity.getField(prop);
+                  if (f) {
                      // if related field is found, add join to validated options
+                     if (!skipHidden && this.isHiddenForRead(other.entity.name, prop)) {
+                        return true;
+                     }
                      validated.join?.push(alias);
                      this.checkIndex(alias, prop, "where");
                      return false;
@@ -153,7 +166,7 @@ export class Repository<TBD extends object = DefaultDB, TB extends keyof TBD = a
             }
 
             this.checkIndex(entity.name, field, "where");
-            return typeof entity.getField(field) === "undefined";
+            return (skipHidden ? false : this.isHiddenForRead(entity.name, field)) || typeof entity.getField(field) === "undefined";
          });
 
          if (invalid.length > 0) {
@@ -228,12 +241,16 @@ export class Repository<TBD extends object = DefaultDB, TB extends keyof TBD = a
          ignore?: (keyof RepoQuery)[];
          alias?: string;
          defaults?: Pick<RepoQuery, "limit" | "offset">;
+         rlsFilter?: WhereQuery;
+         guard?: Guard;
+         c?: GuardContext;
+         skipHiddenValidation?: boolean;
       },
    ) {
       const entity = this.entity;
       let qb = _qb ?? (this.conn.selectFrom(entity.name) as RepositoryQB);
 
-      const options = config?.validate !== false ? this.getValidOptions(_options) : _options;
+      const options = config?.validate !== false ? this.getValidOptions(_options, { skipHiddenValidation: config?.skipHiddenValidation }) : _options;
       if (!options) return qb;
 
       const alias = config?.alias ?? entity.name;
@@ -250,16 +267,22 @@ export class Repository<TBD extends object = DefaultDB, TB extends keyof TBD = a
       }
 
       if (!ignore.includes("with") && options.with) {
-         qb = WithBuilder.addClause(this.em, qb, entity, options.with);
+         qb = WithBuilder.addClause(this.em, qb, entity, options.with, config?.guard, config?.c);
       }
 
       if (!ignore.includes("join") && options.join) {
          qb = JoinBuilder.addClause(this.em, qb, entity, options.join);
       }
 
-      // add where if present
+      // add user where if present
       if (!ignore.includes("where") && options.where) {
          qb = WhereBuilder.addClause(qb, options.where);
+      }
+
+      // apply RLS filter as an independent outer AND clause (<user> AND <rls>)
+      // so a top-level $or in the user query cannot bypass row-level security
+      if (!ignore.includes("where") && config?.rlsFilter) {
+         qb = WhereBuilder.addClause(qb, config.rlsFilter);
       }
 
       if (!ignore.includes("limit")) {
@@ -278,9 +301,10 @@ export class Repository<TBD extends object = DefaultDB, TB extends keyof TBD = a
    private buildQuery(
       _options?: Partial<RepoQuery>,
       ignore: (keyof RepoQuery)[] = [],
+      config?: { rlsFilter?: WhereQuery; guard?: Guard; c?: GuardContext; skipHiddenValidation?: boolean },
    ): { qb: RepositoryQB; options: RepoQuery } {
       const entity = this.entity;
-      const options = this.getValidOptions(_options);
+      const options = this.getValidOptions(_options, { skipHiddenValidation: config?.skipHiddenValidation });
 
       return {
          qb: this.addOptionsToQueryBuilder(undefined, options, {
@@ -288,6 +312,10 @@ export class Repository<TBD extends object = DefaultDB, TB extends keyof TBD = a
             alias: entity.name,
             // already done
             validate: false,
+            rlsFilter: config?.rlsFilter,
+            guard: config?.guard,
+            c: config?.c,
+            skipHiddenValidation: config?.skipHiddenValidation,
          }),
          options,
       };
@@ -296,29 +324,34 @@ export class Repository<TBD extends object = DefaultDB, TB extends keyof TBD = a
    async findId(
       id: PrimaryFieldType,
       _options?: Partial<Omit<RepoQuery, "where" | "limit" | "offset">>,
+      config?: { rlsFilter?: WhereQuery; guard?: Guard; c?: GuardContext; skipHiddenValidation?: boolean },
    ): Promise<RepositoryResult<TBD[TB] | undefined>> {
       if (typeof id === "undefined" || id === null) {
          throw new InvalidSearchParamsException("id is required");
       }
 
-      return this.findOne({ [this.entity.getPrimaryField().name]: id }, _options);
+      return this.findOne({ [this.entity.getPrimaryField().name]: id }, _options, config);
    }
 
    async findOne(
       where: RepoQuery["where"],
       _options?: Partial<Omit<RepoQuery, "where" | "limit" | "offset">>,
+      config?: { rlsFilter?: WhereQuery; guard?: Guard; c?: GuardContext; skipHiddenValidation?: boolean },
    ): Promise<RepositoryResult<TBD[TB] | undefined>> {
-      const { qb, options } = this.buildQuery({
-         ..._options,
-         where,
-         limit: 1,
-      });
+      const { qb, options } = this.buildQuery(
+         { ..._options, where, limit: 1 },
+         [],
+         config,
+      );
 
       return (await this.single(qb, options)) as any;
    }
 
-   async findMany(_options?: Partial<RepoQuery>): Promise<RepositoryResult<TBD[TB][]>> {
-      const { qb, options } = this.buildQuery(_options);
+   async findMany(
+      _options?: Partial<RepoQuery>,
+      config?: { rlsFilter?: WhereQuery; guard?: Guard; c?: GuardContext; skipHiddenValidation?: boolean },
+   ): Promise<RepositoryResult<TBD[TB][]>> {
+      const { qb, options } = this.buildQuery(_options, [], config);
       await this.triggerFindBefore(this.entity, options);
 
       const res = await this.performQuery(qb);
@@ -346,6 +379,7 @@ export class Repository<TBD extends object = DefaultDB, TB extends keyof TBD = a
       id: PrimaryFieldType,
       reference: string,
       _options?: Partial<Omit<RepoQuery, "limit" | "offset">>,
+      config?: { rlsFilter?: WhereQuery; guard?: Guard; c?: GuardContext; skipHiddenValidation?: boolean },
    ): Promise<RepositoryResult<EntityData>> {
       const { entity: newEntity, relation } = this.getEntityByReference(reference);
       const refQueryOptions = relation.getReferenceQuery(newEntity, id as number, reference);
@@ -364,12 +398,15 @@ export class Repository<TBD extends object = DefaultDB, TB extends keyof TBD = a
          },
       };
 
-      return this.cloneFor(newEntity).findMany(findManyOptions) as any;
+      return this.cloneFor(newEntity).findMany(findManyOptions, config) as any;
    }
 
-   async count(where?: RepoQuery["where"]): Promise<RepositoryResult<{ count: number }>> {
+   async count(
+      where?: RepoQuery["where"],
+      config?: { rlsFilter?: WhereQuery; guard?: Guard; c?: GuardContext; skipHiddenValidation?: boolean },
+   ): Promise<RepositoryResult<{ count: number }>> {
       const entity = this.entity;
-      const options = this.getValidOptions({ where });
+      const options = this.getValidOptions({ where }, { skipHiddenValidation: config?.skipHiddenValidation });
 
       const selector = this.conn.fn.count<number>(sql`*`).as("count");
       let qb = this.conn.selectFrom(entity.name).select(selector);
@@ -377,6 +414,11 @@ export class Repository<TBD extends object = DefaultDB, TB extends keyof TBD = a
       // add where if present
       if (options.where) {
          qb = WhereBuilder.addClause(qb, options.where);
+      }
+
+      // apply RLS filter as an independent outer AND clause
+      if (config?.rlsFilter) {
+         qb = WhereBuilder.addClause(qb, config.rlsFilter);
       }
 
       return await this.performQuery(
@@ -390,15 +432,21 @@ export class Repository<TBD extends object = DefaultDB, TB extends keyof TBD = a
 
    async exists(
       where: Required<RepoQuery>["where"],
+      config?: { rlsFilter?: WhereQuery; guard?: Guard; c?: GuardContext; skipHiddenValidation?: boolean },
    ): Promise<RepositoryResult<{ exists: boolean }>> {
       const entity = this.entity;
-      const options = this.getValidOptions({ where });
+      const options = this.getValidOptions({ where }, { skipHiddenValidation: config?.skipHiddenValidation });
 
       const selector = this.conn.fn.count<number>(sql`*`).as("count");
       let qb = this.conn.selectFrom(entity.name).select(selector);
 
       // add mandatory where
       qb = WhereBuilder.addClause(qb, options.where!).limit(1);
+
+      // apply RLS filter as an independent outer AND clause
+      if (config?.rlsFilter) {
+         qb = WhereBuilder.addClause(qb, config.rlsFilter);
+      }
 
       return await this.performQuery(qb, {
          hydrator: (rows) => ({ exists: rows[0]?.count > 0 }),
