@@ -4,7 +4,8 @@ import { DataApi, type DataApiOptions } from "data/api/DataApi";
 import { decode } from "hono/jwt";
 import { MediaApi, type MediaApiOptions } from "media/api/MediaApi";
 import { SystemApi } from "modules/SystemApi";
-import { omitKeys } from "bknd/utils";
+import { EntityManager } from "data/entities/EntityManager";
+import { omitKeys, $console } from "bknd/utils";
 import type { BaseModuleApiOptions } from "modules";
 
 import { TransactionApi } from "./TransactionApi";
@@ -106,9 +107,6 @@ export class Api {
    async transaction<T>(
       fn: (tx: TransactionApi) => Promise<{ ok: boolean; error?: unknown } | T>,
    ): Promise<{ ok: boolean; error?: unknown; value?: T }> {
-      // Create TransactionApi with a reference to this Api's entity manager context.
-      // The em should be provided by the caller (e.g., from the App's module context).
-      // If no em is available, we fall back to a no-op that records undos only.
       const tx = new TransactionApi(this, this.em);
 
       try {
@@ -134,8 +132,8 @@ export class Api {
          } catch (rbErr) {
             $console.error("[Api.transaction] Rollback error:", rbErr);
          }
-         // Re-throw the original error (not rethrown; preserved in result.error via the caller's try/catch)
-         throw err;
+         // Return the original error preserved in the result (not rethrown)
+         return { ok: false, error: err, value: undefined };
       }
    }
 
@@ -185,7 +183,7 @@ export class Api {
       );
    }
 
-   constructor(public options: ApiOptions = {}, em?: EntityManager<any>) {
+   constructor(public options: ApiOptions, em?: EntityManager<any>) {
       // only mark verified if forced
       this.verified = options.verified === true;
 
@@ -376,27 +374,6 @@ export class Api {
       return this.kysely.transaction().execute(async (trx) => {
          return Promise.all(qbs.map((q) => trx.executeQuery(q)));
       }) as any;
-   }
-
-   private get storage() {
-      const storage = this.options.storage;
-      return new Proxy(
-         {},
-         {
-            get(_, prop) {
-               return (...args: any[]) => {
-                  const response = storage ? storage[prop](...args) : undefined;
-                  if (response instanceof Promise) {
-                     return response;
-                  }
-                  return {
-                     // biome-ignore lint/suspicious/noThenProperty: it's a promise :)
-                     then: (fn) => fn(response),
-                  };
-               };
-            },
-         },
-      ) as any;
    }
 }
 

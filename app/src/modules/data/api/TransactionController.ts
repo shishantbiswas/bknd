@@ -5,7 +5,7 @@ import {
    s,
    describeRoute,
 } from "bknd/utils";
-import type { AppDataConfig } from "../data-schema";
+import type { AppDataConfig } from "../../../data/data-schema";
 import { EntityManager } from "data/entities";
 import * as DataPermissions from "data/permissions";
 
