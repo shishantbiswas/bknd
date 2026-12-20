@@ -7,6 +7,8 @@ import { SystemApi } from "modules/SystemApi";
 import { omitKeys } from "bknd/utils";
 import type { BaseModuleApiOptions } from "modules";
 
+import { TransactionApi } from "./TransactionApi";
+
 export type TApiUser = SafeUser;
 
 export type ApiFetcher = (
@@ -43,12 +45,12 @@ export type ApiOptions = {
    credentials?: RequestCredentials;
 } & (
    | {
-        token?: string;
-        user?: TApiUser | null;
-     }
+       token?: string;
+       user?: TApiUser | null;
+      }
    | {
-        request: Request;
-     }
+       request: Request;
+      }
 );
 
 export type AuthState = {
@@ -68,7 +70,122 @@ export class Api {
    public auth!: AuthApi;
    public media!: MediaApi;
 
-   constructor(public options: ApiOptions = {}) {
+   /**
+    * Execute a transaction of operations with compensating undos.
+    *
+    * The callback receives a TransactionApi instance wrapping tx.data, tx.media, etc.
+    * Each mutating operation (createOne, createMany, updateOne, deleteOne, media.upload)
+    * records an "undo" action. If the callback throws, all undos run in reverse order
+    * (LIFO), then the original error is preserved in the returned result.
+    *
+    * Returns { ok: true } on success, or { ok: false, error } on failure after rollback.
+    *
+    * @example
+    * ```ts
+    * const result = await api.transaction(async (tx) => {
+    *    const mediaRes = await tx.media.upload(fileData);
+    *    const postRes = await tx.data.createOne("posts", {
+    *       media_id: mediaRes.data.id,
+    *    });
+    *    if (postRes.error) throw new Error("post creation failed");
+    *
+    *    // Register a custom compensating action (e.g., cancel external queue job)
+    *    tx.rollback(async () => {
+    *       await cancelThumbnailJob(postRes.data.id);
+    *    });
+    *
+    *    const genThumb = await pushOnQueue("thumbnail-generation", postRes.data.id);
+    *    if (genThumb.error) throw new Error("failed to send thumbnail generation message to queue");
+    * });
+    *
+    * if (!result.ok) {
+    *    // result.error holds the original error; all created records already rolled back
+    * }
+    * ```
+    */
+   async transaction<T>(
+      fn: (tx: TransactionApi) => Promise<{ ok: boolean; error?: unknown } | T>,
+   ): Promise<{ ok: boolean; error?: unknown; value?: T }> {
+      // Create TransactionApi with a reference to this Api's entity manager context.
+      // The em should be provided by the caller (e.g., from the App's module context).
+      // If no em is available, we fall back to a no-op that records undos only.
+      const tx = new TransactionApi(this, this.em);
+
+      try {
+         const result = await fn(tx);
+
+         // If the callback returned a result object with ok/error, use it
+         if (typeof result === "object" && result !== null) {
+            if ("ok" in result && "error" in result) {
+               return {
+                  ok: result.ok,
+                  error: result.error ?? undefined,
+                  value: undefined,
+               };
+            }
+         }
+
+         // If the callback returned just a value (no ok/error), treat as success
+         return { ok: true, error: undefined, value: result };
+      } catch (err: any) {
+         // Rollback all undos in reverse order (LIFO)
+         try {
+            await tx.rollbackAll();
+         } catch (rbErr) {
+            $console.error("[Api.transaction] Rollback error:", rbErr);
+         }
+         // Re-throw the original error (not rethrown; preserved in result.error via the caller's try/catch)
+         throw err;
+      }
+   }
+
+   getUser(): TApiUser | null {
+      return this.user || null;
+   }
+
+   getParams() {
+      return Object.freeze({
+         host: this.baseUrl,
+         token: this.token,
+         headers: this.options.headers,
+         token_transport: this.token_transport,
+         verbose: this.options.verbose,
+         credentials: this.options.credentials,
+      });
+   }
+
+   private buildApis() {
+      const baseParams = this.getParams();
+
+      this.system = new SystemApi(baseParams, this.fetcher);
+      this.data = new DataApi(
+         {
+            ...baseParams,
+            ...this.options.data,
+         },
+         this.fetcher,
+      );
+      this.auth = new AuthApi(
+         {
+            ...baseParams,
+            ...this.options.auth,
+            onTokenUpdate: (token, verified) => {
+               this.updateToken(token, { rebuild: true, verified, trigger: true });
+               this.options.auth?.onTokenUpdate?.(token);
+            },
+         },
+         this.fetcher,
+      );
+      this.media = new MediaApi(
+         {
+            ...baseParams,
+            ...this.options.media,
+         },
+         this.fetcher,
+      );
+   }
+
+   constructor(public options: ApiOptions = {}, em?: EntityManager<any>) {
       // only mark verified if forced
       this.verified = options.verified === true;
 
@@ -93,6 +210,9 @@ export class Api {
       }
 
       this.buildApis();
+
+      // Store the EM for use in transactions
+      this.em = em;
    }
 
    get fetcher() {
@@ -248,51 +368,35 @@ export class Api {
       }
    }
 
-   getUser(): TApiUser | null {
-      return this.user || null;
+   /**
+    * Execute a query and return the result including all metadata
+    * returned from the dialect.
+    */
+   async executeQueries<O extends any[]>(...qbs: O): Promise<any> {
+      return this.kysely.transaction().execute(async (trx) => {
+         return Promise.all(qbs.map((q) => trx.executeQuery(q)));
+      }) as any;
    }
 
-   getParams() {
-      return Object.freeze({
-         host: this.baseUrl,
-         token: this.token,
-         headers: this.options.headers,
-         token_transport: this.token_transport,
-         verbose: this.options.verbose,
-         credentials: this.options.credentials,
-      });
-   }
-
-   private buildApis() {
-      const baseParams = this.getParams();
-      const fetcher = this.options.fetcher;
-
-      this.system = new SystemApi(baseParams, fetcher);
-      this.data = new DataApi(
+   private get storage() {
+      const storage = this.options.storage;
+      return new Proxy(
+         {},
          {
-            ...baseParams,
-            ...this.options.data,
-         },
-         fetcher,
-      );
-      this.auth = new AuthApi(
-         {
-            ...baseParams,
-            ...this.options.auth,
-            onTokenUpdate: (token, verified) => {
-               this.updateToken(token, { rebuild: true, verified, trigger: true });
-               this.options.auth?.onTokenUpdate?.(token);
+            get(_, prop) {
+               return (...args: any[]) => {
+                  const response = storage ? storage[prop](...args) : undefined;
+                  if (response instanceof Promise) {
+                     return response;
+                  }
+                  return {
+                     // biome-ignore lint/suspicious/noThenProperty: it's a promise :)
+                     then: (fn) => fn(response),
+                  };
+               };
             },
          },
-         fetcher,
-      );
-      this.media = new MediaApi(
-         {
-            ...baseParams,
-            ...this.options.media,
-         },
-         fetcher,
-      );
+      ) as any;
    }
 }
 

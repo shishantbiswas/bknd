@@ -22,6 +22,8 @@
     "---Media---",
     "./media/introduction",
     "./media/overview",
-    "./media/transformations"
+    "./media/transformations",
+    "---Transactions---",
+    "./transactions"
   ]
 }
