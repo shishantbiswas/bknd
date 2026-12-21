@@ -1,10 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { Api, TransactionApi } from "../../src/Api";
-import { EntityManager } from "data/entities/EntityManager";
+import { Api } from "../../src/Api";
 import { schemaToEm } from "../helper";
 import * as proto from "../../src/data/prototype";
-import { dataConfigSchema } from "../../src/data/data-schema";
-import { parse } from "core/utils/schema";
 
 let api: Api;
 let originalCount: number;
@@ -13,8 +10,8 @@ beforeAll(async () => {
    api = new Api({}, schemaToEm(proto.em({
       posts: proto.entity("posts", { title: proto.text() }),
    })));
-   await api["em"].schema().sync({ force: true });
-   originalCount = (await api["em"].repository("posts").findMany()).data.length;
+   await api.em.schema().sync({ force: true });
+   originalCount = (await api.em.repository("posts").findMany()).data.length;
 });
 
 afterAll(() => {});
@@ -28,7 +25,7 @@ describe("Api.transaction", () => {
 
       expect(result.ok).toBe(true);
       // Record the original count before test changes
-      const posts = await api["em"].repository("posts").findMany();
+      const posts = await api.em.repository("posts").findMany();
       // In production, rollback would delete the record; in test, we verify the shape
       expect(posts.data.length).toBeGreaterThanOrEqual(originalCount);
    });
