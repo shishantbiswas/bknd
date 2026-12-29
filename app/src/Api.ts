@@ -4,11 +4,8 @@ import { DataApi, type DataApiOptions } from "data/api/DataApi";
 import { decode } from "hono/jwt";
 import { MediaApi, type MediaApiOptions } from "media/api/MediaApi";
 import { SystemApi } from "modules/SystemApi";
-import { EntityManager } from "data/entities/EntityManager";
 import { omitKeys, $console } from "bknd/utils";
 import type { BaseModuleApiOptions } from "modules";
-
-import { TransactionApi } from "./TransactionApi";
 
 export type TApiUser = SafeUser;
 
@@ -46,12 +43,12 @@ export type ApiOptions = {
    credentials?: RequestCredentials;
 } & (
    | {
-       token?: string;
-       user?: TApiUser | null;
-      }
+        token?: string;
+        user?: TApiUser | null;
+     }
    | {
-       request: Request;
-      }
+        request: Request;
+     }
 );
 
 export type AuthState = {
@@ -70,72 +67,6 @@ export class Api {
    public data!: DataApi;
    public auth!: AuthApi;
    public media!: MediaApi;
-
-   /**
-    * Execute a transaction of operations with compensating undos.
-    *
-    * The callback receives a TransactionApi instance wrapping tx.data, tx.media, etc.
-    * Each mutating operation (createOne, createMany, updateOne, deleteOne, media.upload)
-    * records an "undo" action. If the callback throws, all undos run in reverse order
-    * (LIFO), then the original error is preserved in the returned result.
-    *
-    * Returns { ok: true } on success, or { ok: false, error } on failure after rollback.
-    *
-    * @example
-    * ```ts
-    * const result = await api.transaction(async (tx) => {
-    *    const mediaRes = await tx.media.upload(fileData);
-    *    const postRes = await tx.data.createOne("posts", {
-    *       media_id: mediaRes.data.id,
-    *    });
-    *    if (postRes.error) throw new Error("post creation failed");
-    *
-    *    // Register a custom compensating action (e.g., cancel external queue job)
-    *    tx.rollback(async () => {
-    *       await cancelThumbnailJob(postRes.data.id);
-    *    });
-    *
-    *    const genThumb = await pushOnQueue("thumbnail-generation", postRes.data.id);
-    *    if (genThumb.error) throw new Error("failed to send thumbnail generation message to queue");
-    * });
-    *
-    * if (!result.ok) {
-    *    // result.error holds the original error; all created records already rolled back
-    * }
-    * ```
-    */
-   async transaction<T>(
-      fn: (tx: TransactionApi) => Promise<{ ok: boolean; error?: unknown } | T>,
-   ): Promise<{ ok: boolean; error?: unknown; value?: T }> {
-      const tx = new TransactionApi(this, this.em);
-
-      try {
-         const result = await fn(tx);
-
-         // If the callback returned a result object with ok/error, use it
-         if (typeof result === "object" && result !== null) {
-            if ("ok" in result && "error" in result) {
-               return {
-                  ok: result.ok,
-                  error: result.error ?? undefined,
-                  value: undefined,
-               };
-            }
-         }
-
-         // If the callback returned just a value (no ok/error), treat as success
-         return { ok: true, error: undefined, value: result };
-      } catch (err: any) {
-         // Rollback all undos in reverse order (LIFO)
-         try {
-            await tx.rollbackAll();
-         } catch (rbErr) {
-            $console.error("[Api.transaction] Rollback error:", rbErr);
-         }
-         // Return the original error preserved in the result (not rethrown)
-         return { ok: false, error: err, value: undefined };
-      }
-   }
 
    getUser(): TApiUser | null {
       return this.user || null;
@@ -183,7 +114,7 @@ export class Api {
       );
    }
 
-   constructor(public options: ApiOptions, em?: EntityManager<any>) {
+   constructor(public options: ApiOptions = {}) {
       // only mark verified if forced
       this.verified = options.verified === true;
 
@@ -208,9 +139,6 @@ export class Api {
       }
 
       this.buildApis();
-
-      // Store the EM for use in transactions
-      this.em = em;
    }
 
    get fetcher() {

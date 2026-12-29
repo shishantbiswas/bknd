@@ -1,6 +1,7 @@
 import { transformObject } from "bknd/utils";
 import { Module } from "modules/Module";
 import { DataController } from "./api/DataController";
+import { TransactionController } from "./api/TransactionController";
 import { type AppDataConfig, dataConfigSchema } from "./data-schema";
 import { constructEntity, constructRelation } from "./schema/constructor";
 import type { Entity, EntityManager } from "data/entities";
@@ -51,6 +52,10 @@ export class AppData extends Module<AppDataConfig> {
       const dataController = new DataController(this.ctx, this.config);
       dataController.registerMcp();
       this.ctx.server.route(this.basepath, dataController.getController());
+
+      const transactionController = new TransactionController(this.ctx, this.config);
+      this.ctx.server.route("/api/transaction", transactionController.getController());
+
       this.ctx.guard.registerPermissions(Object.values(DataPermissions));
 
       this.setBuilt();

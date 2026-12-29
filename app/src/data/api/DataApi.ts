@@ -4,6 +4,7 @@ import type { Insertable, Selectable, Updateable } from "kysely";
 import { type BaseModuleApiOptions, ModuleApi, type PrimaryFieldType } from "modules";
 import type { FetchPromise, ResponseObject } from "modules/ModuleApi";
 import type { RepositoryResultJSON } from "data/entities/query/RepositoryResult";
+import { TransactionApi } from "../../TransactionApi";
 
 export type DataApiOptions = BaseModuleApiOptions & {
    queryLengthLimit: number;
@@ -145,5 +146,137 @@ export class DataApi extends ModuleApi<DataApiOptions> {
          ["entity", entity as any, "fn", "exists"],
          where,
       );
+   }
+
+   /**
+    * Start a server-side controlled transaction and return a `TransactionApi`
+    * bound to it. Every `tx.data.*` operation is sent to the
+    * /api/transaction/:transactionId/step endpoint and executes inside the
+    * server's kysely controlled transaction, returning real data (ids included).
+    *
+    * Data-only: `tx.data` is the only sub-API. Media uploads and other external
+    * side-effects happen outside the transaction — call them via the existing
+    * APIs and register cleanup with `tx.registerRollback()`.
+    *
+    * @example
+    * ```ts
+    * const tx = await api.data.createTransaction();
+    * try {
+    *    const mediaRes = await api.media.upload(fileData); // outside the transaction
+    *
+    *    const postRes = await tx.data.createOne("posts", { media_id: mediaRes.data.id });
+    *    if (postRes.error) throw new Error("post creation failed");
+    *
+    *    tx.registerRollback(async () => {
+    *       await api.media.delete(mediaRes.path);
+    *    });
+    *
+    *    await tx.commit();
+    * } catch {
+    *    await tx.rollback(); // rolls back server tx + runs registerRollback fns
+    * }
+    * ```
+    */
+   async createTransaction(): Promise<TransactionApi> {
+      const headers = new Headers({
+         "Content-Type": "application/json",
+         Accept: "application/json",
+      });
+      if (this.options.token && this.options.token_transport === "header") {
+         headers.set("Authorization", `Bearer ${this.options.token}`);
+      }
+
+      const res = await this.fetcher(`${this.options.host}/api/transaction`, {
+         method: "POST",
+         headers,
+      });
+
+      let body: any;
+      try {
+         body = await res.json();
+      } catch {
+         body = {};
+      }
+
+      if (!res.ok || !body?.transactionId) {
+         throw new Error(body?.error ?? "Failed to start transaction");
+      }
+
+      return new TransactionApi(this, body.transactionId);
+   }
+
+   /**
+    * Execute a single operation inside a server-controlled transaction.
+    * Used internally by TransactionDataApi.
+    */
+   async transactionStep(
+      transactionId: string,
+      step: { op: string; entity: string; data?: any; id?: any; where?: any },
+   ): Promise<{ ok: boolean; data?: any; error?: string }> {
+      const headers = new Headers({
+         "Content-Type": "application/json",
+         Accept: "application/json",
+      });
+      if (this.options.token && this.options.token_transport === "header") {
+         headers.set("Authorization", `Bearer ${this.options.token}`);
+      }
+
+      const res = await this.fetcher(
+         `${this.options.host}/api/transaction/${transactionId}/step`,
+         {
+            method: "POST",
+            headers,
+            body: JSON.stringify(step),
+         },
+      );
+
+      let body: any;
+      try {
+         body = await res.json();
+      } catch {
+         body = {};
+      }
+
+      if (!res.ok) {
+         return { ok: false, error: body?.error ?? "Step failed" };
+      }
+
+      return { ok: true, data: body?.data, error: undefined };
+   }
+
+   /** Commit a server-controlled transaction. */
+   async commitTransaction(transactionId: string): Promise<{ ok: boolean; error?: string }> {
+      const headers = new Headers({ Accept: "application/json" });
+      if (this.options.token && this.options.token_transport === "header") {
+         headers.set("Authorization", `Bearer ${this.options.token}`);
+      }
+
+      const res = await this.fetcher(
+         `${this.options.host}/api/transaction/${transactionId}/commit`,
+         { method: "POST", headers },
+      );
+
+      if (!res.ok) {
+         return { ok: false, error: "Commit failed" };
+      }
+      return { ok: true };
+   }
+
+   /** Rollback a server-controlled transaction. */
+   async rollbackTransaction(transactionId: string): Promise<{ ok: boolean; error?: string }> {
+      const headers = new Headers({ Accept: "application/json" });
+      if (this.options.token && this.options.token_transport === "header") {
+         headers.set("Authorization", `Bearer ${this.options.token}`);
+      }
+
+      const res = await this.fetcher(
+         `${this.options.host}/api/transaction/${transactionId}/rollback`,
+         { method: "POST", headers },
+      );
+
+      if (!res.ok) {
+         return { ok: false, error: "Rollback failed" };
+      }
+      return { ok: true };
    }
 }

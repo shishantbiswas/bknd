@@ -4,89 +4,86 @@ tags: ["guide"]
 ---
 
 <Callout type="info">
-  <b>API in development.</b> The `api.transaction()` endpoint is available but
+  <b>API in development.</b> The `api.data.createTransaction()` endpoint is available but
   may change in minor releases. See the {@link /api} reference for the latest types.
 </Callout>
 
 # Transaction support
 
-<bknd> provides two ways to achieve atomic, compensating transactions:
+<bknd> provides server-controlled transactions. All data operations happen inside
+a single kysely controlled transaction on the server, with manual commit/rollback.
 
-## 1. Server-side `/api/transaction` endpoint
+## `api.data.createTransaction()`
 
-Execute multiple database operations inside a **single `BEGIN … COMMIT`** transaction.
-If any step fails, the entire transaction rolls back automatically.
-
-### Usage
+Starts a server-side controlled transaction and returns a `TransactionApi` bound
+to it. Every `tx.data.*` operation is sent to the
+`/api/transaction/:transactionId/step` endpoint and executes inside the server's
+kysely transaction, returning real data (ids included).
 
 ```ts
 import { createApp } from "bknd";
 
 const app = createApp({ /* ... */ });
+const api = app.getApi();
 
-// Inside a route handler or server function:
-const result = await app.getApi().request.post("/api/transaction", {
-   json: {
-      steps: [
-         {
-            op: "createOne",
-            entity: "posts",
-            data: { title: "Hello", media_id: 1 },
-         },
-         {
-            op: "createMany",
-            entity: "posts",
-            data: [{ title: "World" }, { title: "Again" }],
-         },
-         {
-            op: "updateOne",
-            entity: "posts",
-            id: 5,
-            data: { title: "Updated" },
-         },
-         {
-            op: "deleteOne",
-            entity: "posts",
-            id: 3,
-         },
-         {
-            op: "deleteWhere",
-            entity: "posts",
-            where: { id: { $in: [1, 2] } },
-         },
-      ],
-   },
-});
-```
+const tx = await api.data.createTransaction();
+try {
+   // Media uploads happen OUTSIDE the transaction
+   const mediaRes = await api.media.upload(fileData);
 
-### Response
+   // tx.data.* executes on the server inside the transaction
+   const postRes = await tx.data.createOne("posts", {
+      media_id: mediaRes.data.id,
+   });
+   if (postRes.error) throw new Error("post creation failed");
 
-```json
-{
-   "ok": true,
-   "results": [
-      { "id": 1 },
-      { "data": [{ "id": 2 }, { "id": 3 }] },
-      { "data": { "id": 5, "title": "Updated" } },
-      { "data": { "id": 3 } },
-      { "data": [{ "id": 1 }, { "id": 2 }] }
-   ]
+   await tx.commit();
+} catch {
+   await tx.rollback(); // rolls back the server transaction
 }
 ```
 
-If any step throws, kysely automatically rolls back the transaction and the
-response is:
+## `tx.data` methods (server-controlled)
 
-```json
-{
-   "ok": false,
-   "error": "description of the error"
-}
+| Method | Endpoint | Returns |
+|--------|----------|---------|
+| `tx.data.createOne(entity, data)` | `POST /api/transaction/:id/step` | `{ ok, data, error }` with real record data |
+| `tx.data.createMany(entity, data[])` | `POST /api/transaction/:id/step` | `{ ok, data, error }` |
+| `tx.data.updateOne(entity, id, data)` | `POST /api/transaction/:id/step` | `{ ok, data, error }` |
+| `tx.data.deleteOne(entity, id)` | `POST /api/transaction/:id/step` | `{ ok, data, error }` |
+| `tx.data.deleteWhere(entity, where)` | `POST /api/transaction/:id/step` | `{ ok, data, error }` |
+
+Each op executes on the server inside the controlled transaction. The server
+returns real data (including generated ids) because the operation actually ran.
+
+## `tx.commit()` / `tx.rollback()`
+
+```ts
+await tx.commit();   // COMMITs the server transaction
+await tx.rollback(); // ROLLBACKs the server transaction
 ```
 
-All previously-succeeded steps are undone atomically by the database.
+## Server endpoints
 
-### Supported operations
+| Method | Path | Description |
+|--------|------|-------------|
+| `POST` | `/api/transaction` | Start a controlled transaction → returns `{ transactionId }` |
+| `POST` | `/api/transaction/:id/step` | Execute one operation inside the transaction |
+| `POST` | `/api/transaction/:id/commit` | Commit the transaction |
+| `POST` | `/api/transaction/:id/rollback` | Rollback the transaction |
+
+## Authentication
+
+The endpoint uses the same auth middleware as other data endpoints. Permissions
+are checked **per operation**:
+
+| Operation | Required permission |
+|-----------|-------------------|
+| `createOne` / `createMany` | `DataPermissions.entityCreate` |
+| `updateOne` | `DataPermissions.entityUpdate` |
+| `deleteOne` / `deleteWhere` | `DataPermissions.entityDelete` |
+
+## Supported operations
 
 | Operation | Payload |
 |-----------|---------|
@@ -96,110 +93,16 @@ All previously-succeeded steps are undone atomically by the database.
 | `deleteOne` | `{ op: "deleteOne", entity: "posts", id: 1 }` |
 | `deleteWhere` | `{ op: "deleteWhere", entity: "posts", where: { status: "draft" } }` |
 
-### Authentication
+## Limitations
 
-The endpoint uses the same auth middleware as other data endpoints
-(`DataPermissions.entityCreate`). The user must have create permission on
-each entity involved.
-
-## 2. Client-side `api.transaction(async (tx) => {...})`
-
-A **compensating transaction** that runs operations sequentially (so each step
-can use the result of the previous one) and records undo actions. If the
-callback throws, all undos run in reverse order (LIFO), then the original
-error is preserved in the returned result.
-
-### Usage
-
-```ts
-import { createApp } from "bknd";
-
-const app = createApp({ /* ... */ });
-const api = app.getApi();
-
-// Example from the issue
-const result = await api.transaction(async (tx) => {
-   // 1. Upload media – if this fails, the uploaded file is deleted
-   const mediaRes = await tx.media.upload(fileData);
-
-   // 2. Create a post using the media id from step 1
-   const postRes = await tx.data.createOne("posts", {
-      media_id: mediaRes.data.id,
-   });
-   if (postRes.error) throw new Error("post creation failed");
-
-   // 3. Register a custom compensating action (e.g. cancel external queue job)
-   tx.rollback(async () => {
-      await cancelThumbnailJob(postRes.data.id);
-   });
-
-   // 4. Push to external queue – if this fails, the custom rollback
-   //    (registered above) will run, then the error is preserved
-   const genThumb = await pushOnQueue("thumbnail-generation", postRes.data.id);
-   if (genThumb.error) throw new Error("failed to send thumbnail generation message to queue");
-});
-
-// Check the result
-if (!result.ok) {
-   // result.error holds the original error
-   // All created records have already been rolled back
-   console.error("Transaction failed:", result.error);
-   return;
-}
-
-// Success – all records persist
-console.log("Transaction succeeded!");
-```
-
-### Return shape
-
-```ts
-// On success (callback completed normally):
-{ ok: true }
-
-// On error (callback threw, undos ran):
-{ ok: false; error: Error | string }
-// The original error is preserved; it is NOT rethrown.
-// All compensating undos have already executed.
-```
-
-### `tx.rollback(fn)` – custom compensating actions
-
-Register a custom undo that runs **after** the automatic DB undos (delete/create
-records). This is for external side-effects that can't be DB-rolled back, such as:
-
-- Cancelling a queue job
-- Revoking an external API call
-- Sending a "cleanup" message to a downstream service
-
-```ts
-tx.rollback(async () => {
-   await cancelJob(jobId);
-   await revokeApiToken(token);
-});
-```
-
-**Order of execution on error:** all DB undos (delete created rows, delete uploaded files)
-run first in reverse order, then custom `fn` callbacks run in the order they were
-registered (FIFO among custom actions).
-
-### Read operations pass through
-
-`readOne`, `readMany`, `readOneBy`, `count`, `exists` all pass through unchanged –
-they do not record undos and do not affect the transaction state.
-
-### Limitations
-
-- **Brief visibility:** records are committed to the DB, then deleted by rollback.
-  There is a small window where they are visible to other concurrent readers.
-- **External services:** queue jobs, email, object storage, etc. cannot be undone
-  by a DB rollback. Use `tx.rollback(fn)` for compensating actions.
-- **Media uploads:** the server-side `/api/transaction` endpoint does **not**
-  include media uploads (multipart). Use the client-side `api.transaction()` with
-  `tx.media.upload()` and its file-undo feature.
-- **True single-transaction atomicity:** the client-side transaction uses
-  compensating undos rather than a single DB `BEGIN…COMMIT`. For pure DB
-  operations, the server-side `/api/transaction` endpoint gives real atomicity.
+- **Transaction lifecycle:** A transaction must be explicitly committed or
+  rolled back. Uncommitted transactions are held on the server until the
+  connection closes.
+- **External services:** queue jobs, email, object storage, etc. cannot be
+  undone by a DB rollback. Handle cleanup for external side-effects yourself
+  outside the transaction.
+- **Data-only:** media uploads are not part of the transaction. Upload via
+  `api.media.upload()` and delete files yourself if the transaction fails.
 
 ### See also
 
