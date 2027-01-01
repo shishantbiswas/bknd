@@ -8,5 +8,12 @@ export { syncConfig, type SyncConfigOptions } from "./dev/sync-config.plugin";
 export { syncTypes, type SyncTypesOptions } from "./dev/sync-types.plugin";
 export { syncSecrets, type SyncSecretsOptions } from "./dev/sync-secrets.plugin";
 export { timestamps, type TimestampsPluginOptions } from "./data/timestamps.plugin";
+export {
+   serverfulTransactionPlugin,
+   type ServerfulTransactionOptions,
+   type ServerfulTransactionStep,
+   type TransactionApi,
+   serverfulTransaction,
+} from "./data/serverful-transaction.plugin";
 export { emailOTP, type EmailOTPPluginOptions } from "./auth/email-otp.plugin";
 export { sort, type SortPluginOptions } from "./data/sort.plugin";

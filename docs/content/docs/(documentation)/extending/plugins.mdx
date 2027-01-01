@@ -387,3 +387,73 @@ Content-Type: application/json
 ```
 
 <AutoTypeTable path="../app/src/plugins/data/sort.plugin.ts" name="SortPluginOptions" />
+
+
+### `serverfulTransaction`
+
+A plugin that provides server-side controlled database transactions via HTTP endpoints. Allows executing multiple data operations (create, update, delete) within a single ACID transaction on the server, returning real generated IDs immediately for use in subsequent operations.
+
+**Server-side:** Register the plugin to expose transaction endpoints at `/api/serverful-transaction` (customizable via `basePath`):
+
+```typescript title="bknd.config.ts"
+import { serverfulTransactionPlugin } from "bknd/plugins/data/serverful-transaction";
+
+export default {
+   options: {
+      plugins: [
+         serverfulTransactionPlugin({
+            basePath: "/api/serverful-transaction",     // default: "/api/serverful-transaction"
+            maxTransactions: 1000,                       // default: 1000
+            transactionTtl: 300000,                      // default: 300000 (5 min)
+            enableCleanupInterval: true,                 // default: true (disable for serverless)
+         }),
+      ],
+   },
+} satisfies BkndConfig;
+```
+
+**Client-side:** Use the `serverfulTransaction` factory to create a client, optionally binding it to an `Api` instance:
+
+```typescript
+import { Api } from "bknd";
+import { serverfulTransaction } from "bknd/plugins/data/serverful-transaction";
+
+const api = new Api({ host: "http://localhost", token: "abc" });
+const tx = serverfulTransaction();
+tx.bindToApi(api); // copies host/token/fetcher, exposes api.transaction
+
+// Manual transaction management
+await api.transaction.create();
+const post = await api.transaction.createOne("posts", { title: "Hello" });
+await api.transaction.createOne("comments", { post_id: post.data.id, content: "Nice!" });
+await api.transaction.commit();
+
+// Or auto-commit / rollback
+await api.transaction.run(async (tx) => {
+   const post = await tx.createOne("posts", { title: "Hello" });
+   await tx.createOne("comments", { post_id: post.data.id, content: "Nice!" });
+});
+
+// Custom authenticated requests using same auth
+const res = await api.transaction.fetch("/api/custom", {
+   method: "POST",
+   body: JSON.stringify({ foo: "bar" })
+});
+```
+
+**Server endpoints exposed:**
+
+All endpoints return a consistent response shape: `{ ok: boolean, data?: any, error?: string }`.
+
+| Method | Endpoint | Response `data` |
+|--------|----------|-----------------|
+| `POST` | `/api/serverful-transaction` | `{ transactionId: string }` |
+| `POST` | `/api/serverful-transaction/:id/step` | Step result (e.g. created record with `id`) |
+| `POST` | `/api/serverful-transaction/:id/commit` | (empty on success) |
+| `POST` | `/api/serverful-transaction/:id/rollback` | (empty on success) |
+
+**Step payload:** See `ServerfulTransactionStep` type in the type table below.
+
+<AutoTypeTable path="../app/src/plugins/data/serverful-transaction.plugin.ts" name="ServerfulTransactionOptions" />
+<AutoTypeTable path="../app/src/plugins/data/serverful-transaction.plugin.ts" name="ServerfulTransactionClientOptions" />
+<AutoTypeTable path="../app/src/plugins/data/serverful-transaction.plugin.ts" name="ServerfulTransactionStep" />
